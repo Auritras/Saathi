@@ -7,7 +7,7 @@ import { matchTeam } from '../lib/team.js';
 import { interviewRows, validDatasetId } from '../lib/adaption.js';
 import { gdMetrics, gdTurn, gdScore, TOPICS } from '../lib/gd.js';
 import { resourcesFor } from '../lib/resources.js';
-import { parseJSONReply } from '../lib/llm.js';
+import { parseJSONReply, replyText } from '../lib/llm.js';
 import { BANK, makeTest, gradeTest, dailyQuestion } from '../lib/aptitude.js';
 import { speechStats, streakOf, bestStreak, daysUntil, TRACKS } from '../public/coach.js';
 import { languageRule, pickLang, jobFit } from '../lib/career.js';
@@ -215,4 +215,10 @@ test('streaks count consecutive days and survive an unfinished today', () => {
   assert.equal(daysUntil('2026-12-20', '2026-12-12'), 8);
   assert.equal(daysUntil('bad', '2026-12-12'), null);
   for (const t of Object.values(TRACKS)) assert.ok(t.rounds.length >= 3 && t.rounds.every((r) => r.round && r.tests));
+});
+
+test('provider replies: OpenAI and Gemini (via Prune) shapes both read, thinking skipped', () => {
+  assert.equal(replyText({ choices: [{ message: { content: '{"a":1}' } }] }), '{"a":1}');
+  assert.equal(replyText({ candidates: [{ content: { parts: [{ text: 'plan…', thought: true }, { text: '{"a":' }, { text: '2}' }] } }] }), '{"a":2}');
+  assert.equal(replyText({}), null);
 });

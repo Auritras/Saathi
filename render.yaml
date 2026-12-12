@@ -19,8 +19,8 @@ services:
         value: "1"
       - key: HTTPS                  # Render serves HTTPS, so send HSTS
         value: "1"
-      - key: LLM_ORDER              # Gnani Evon first: it is the provider that answers today
-        value: gnani,prune,featherless
+      - key: LLM_ORDER              # Prune gateway (Gemini upstream) first, Gnani Evon as backup
+        value: prune,gnani,featherless
       - key: AI_RATE_PER_MIN        # per visitor
         value: "30"
       - key: AI_GLOBAL_PER_HOUR     # whole site, protects your credits
@@ -31,8 +31,8 @@ services:
         value: Shivani
       - key: PRUNE_BASE_URL
         value: https://api.withprune.com/v1
-      - key: PRUNE_MODEL
-        value: gpt-4o-mini
+      - key: PRUNE_MODEL            # the upstream key in your Prune vault is Gemini
+        value: gemini-2.5-flash
       - key: FEATHERLESS_MODEL
         value: Qwen/Qwen2.5-7B-Instruct
       - key: GNANI_API_KEY
