@@ -1119,11 +1119,11 @@ function renderDaily() {
     return h('button', { class: `opt ${cls}`, disabled: Boolean(done), onclick: () => answerDaily(q, i) },
       h('span', { class: 'opt-k' }, 'ABCD'[i]), h('span', {}, o));
   }));
-  box.replaceChildren(head(SECTION_NAMES[q.section]), h('p', { class: 'daily-q' }, q.q), opts,
+  box.replaceChildren(...[head(SECTION_NAMES[q.section]), h('p', { class: 'daily-q' }, q.q), opts,
     done ? h('div', { class: 'daily-res arrive' },
       h('p', { class: done.correct ? 'ok' : 'no' }, done.correct ? 'Correct.' : `Not quite. The answer is ${'ABCD'[done.answer]}.`),
       h('p', {}, done.explain),
-      h('p', { class: 'hint' }, 'A new question every day. Come back tomorrow to keep your streak.')) : null);
+      h('p', { class: 'hint' }, 'A new question every day. Come back tomorrow to keep your streak.')) : null].filter(Boolean));
 }
 async function answerDaily(q, choice) {
   document.querySelectorAll('#daily .opt').forEach((b) => (b.disabled = true));
