@@ -1,0 +1,148 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { redactPII } from '../lib/security.js';
+import { extractSkills, canonicalSkill } from '../lib/skills.js';
+import { offlineProfile, sanitizeProfile, atsScore, nextDifficulty, offlineGrade, buildProfile, interviewTurn } from '../lib/career.js';
+import { matchTeam } from '../lib/team.js';
+import { interviewRows, validDatasetId } from '../lib/adaption.js';
+import { gdMetrics, gdTurn, gdScore, TOPICS } from '../lib/gd.js';
+import { resourcesFor } from '../lib/resources.js';
+import { languageRule, pickLang, jobFit } from '../lib/career.js';
+
+// Force offline mode for deterministic tests.
+for (const k of ['PRUNE_API_KEY', 'FEATHERLESS_API_KEY', 'GNANI_API_KEY', 'ADAPTION_API_KEY', 'ADAPTATION_API_KEY']) delete process.env[k];
+
+const INTRO =
+  'My name is Priya Das. I am a third year B.Tech student at NIT Rourkela. ' +
+  'I built a crop price prediction app with Python and React that 2,000 farmers used. ' +
+  'I also know Docker and I love public speaking. I want to become an ML engineer. ' +
+  'Call me on 9876543210 or mail priya@example.com.';
+
+test('redacts email, phone, aadhaar, PAN', () => {
+  const { text, found } = redactPII('a@b.co 9876543210 1234 5678 9012 ABCDE1234F');
+  assert.equal(text, '[EMAIL] [PHONE] [AADHAAR] [PAN]');
+  assert.deepEqual(found, { EMAIL: 1, AADHAAR: 1, PHONE: 1, PAN: 1 });
+});
+
+test('extracts and canonicalises skills without false positives', () => {
+  const names = extractSkills('I use ReactJS, node.js and C++. Going to the market.').map((s) => s.name);
+  assert.ok(names.includes('React') && names.includes('Node.js') && names.includes('C++'));
+  assert.ok(!names.includes('Go'));
+  assert.equal(canonicalSkill('reactjs').name, 'React');
+});
+
+test('offline profile finds name, skills, project and goal', () => {
+  const p = sanitizeProfile(offlineProfile(redactPII(INTRO).text));
+  assert.equal(p.name, 'Priya Das');
+  const skills = p.skills.map((s) => s.name);
+  for (const s of ['Python', 'React', 'Docker', 'Public Speaking']) assert.ok(skills.includes(s), s);
+  assert.equal(p.skills.find((s) => s.name === 'Python').level, 3);
+  assert.ok(p.projects[0].description.includes('crop'));
+  assert.match(p.goals, /ML engineer/);
+});
+
+test('buildProfile never sends PII and works offline', async () => {
+  const r = await buildProfile(INTRO);
+  assert.equal(r.provider, 'offline');
+  assert.deepEqual(r.redacted, { EMAIL: 1, PHONE: 1 });
+  assert.ok(!JSON.stringify(r.profile).includes('9876543210'));
+});
+
+test('ATS score rewards coverage and project evidence', () => {
+  const p = sanitizeProfile(offlineProfile(INTRO));
+  const a = atsScore(p, 'We need Python, React and Kubernetes experience.');
+  assert.deepEqual(a.matched, ['Python', 'React']);
+  assert.deepEqual(a.missing, ['Kubernetes']);
+  assert.equal(a.score, 75); // 0.75 * 2/3 + 0.25 * 2/2
+});
+
+test('difficulty adapts to answers', () => {
+  assert.equal(nextDifficulty(3, 8), 4);
+  assert.equal(nextDifficulty(3, 3), 2);
+  assert.equal(nextDifficulty(5, 9), 5);
+  assert.equal(nextDifficulty(1, 0), 1);
+  assert.ok(offlineGrade('q', 'ok', 'Python').score <= 4);
+  const long = 'I used Python because the data was messy. For example we cleaned 10,000 rows and the result was 30% faster. '.repeat(3);
+  assert.ok(offlineGrade('q', long, 'Python').score >= 7);
+});
+
+test('interview turn grades, adapts and asks a new question', async () => {
+  const profile = offlineProfile(INTRO);
+  const first = await interviewTurn({ profile, history: [], difficulty: 2 });
+  assert.equal(first.grade, null);
+  assert.ok(first.question.text.length > 10);
+  const long = 'I used Python because the data was messy. For example we cleaned 10,000 rows and the result was 30% faster. '.repeat(3);
+  const second = await interviewTurn({ profile, history: [], difficulty: 2, question: first.question.text, questionSkill: first.question.skill, answer: long });
+  assert.ok(second.grade.score >= 7);
+  assert.equal(second.difficulty, 3);
+  assert.notEqual(second.question.text, first.question.text);
+});
+
+test('team matcher prefers complementary skills', async () => {
+  const profile = { name: 'Priya', skills: [{ name: 'Python' }, { name: 'React' }] };
+  const r = await matchTeam({ profile, idea: 'Odia language AI tools', consent: false });
+  assert.equal(r.matches.length, 3);
+  assert.ok(r.matches.every((m) => m.demo));
+  assert.ok(r.charter.roles.length >= 2);
+  assert.ok(r.charter.channels.length >= 3);
+});
+
+test('Adaption rows are redacted on the server and ids are validated', () => {
+  const rows = interviewRows([
+    { q: 'Tell me about a project.', a: 'Mail me at a.b@example.com or call 9876543210', score: 7, difficulty: 2 },
+    { q: '', a: 'no question, dropped' },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(Object.keys(rows[0]), ['instruction', 'output', 'context']);
+  assert.ok(!rows[0].output.includes('example.com') && !rows[0].output.includes('9876543210'));
+  assert.ok(validDatasetId('d4c7b003-31d2-4848-bf3d-47b92f70cbc5'));
+  assert.ok(!validDatasetId('../../etc') && !validDatasetId(42));
+});
+
+test('interview language: only known languages, rule names the language', () => {
+  assert.equal(pickLang('hi-IN'), 'hi-IN');
+  assert.equal(pickLang('or-IN'), 'en-IN'); // Odia not supported by Gnani yet
+  assert.equal(pickLang('__proto__'), 'en-IN');
+  assert.equal(languageRule('en-IN'), '');
+  assert.match(languageRule('ta-IN'), /Tamil/);
+});
+
+test('GD metrics reward a fair share, opening and summing up', () => {
+  const t = [
+    { who: 'you', text: 'Let me open. For example, 3 of my seniors were hired from hackathons.' },
+    { who: 'ananya', text: 'Good point, but degrees still matter for mass recruiters and government roles in India.' },
+    { who: 'rohan', text: 'I disagree with both of you on this, honestly, fundamentals matter a lot.' },
+    { who: 'meera', text: 'Maybe both are true: the degree shortlists and projects select.' },
+    { who: 'you', text: 'I agree with Meera. To sum up, do both.' },
+  ];
+  const m = gdMetrics(t);
+  assert.equal(m.opened, true);
+  assert.equal(m.turns, 2);
+  assert.equal(m.summary, 10);
+  assert.ok(m.share > 20 && m.share < 45);
+  assert.ok(m.listening >= 6);
+  const silent = gdMetrics(t.filter((x) => x.who !== 'you'));
+  assert.equal(silent.turns, 0);
+  assert.equal(silent.participation <= 2, true);
+});
+
+test('GD runs offline: AI turns reply to the student, scoring needs the student to speak', async () => {
+  const r = await gdTurn({ topic: TOPICS[0], transcript: [{ who: 'you', text: 'I think AI helps teachers.' }], userName: 'Priya' });
+  assert.equal(r.provider, 'offline');
+  assert.match(r.turns[0].text, /Priya/);
+  const none = await gdScore({ topic: TOPICS[0], transcript: [{ who: 'rohan', text: 'Hello there everyone.' }] });
+  assert.ok(none.error);
+  const s = await gdScore({ topic: TOPICS[0], transcript: [{ who: 'you', text: 'To sum up, for example AI tutors at night help.' }] });
+  assert.ok(s.overall > 0 && s.overall <= 10);
+  await assert.rejects(() => gdTurn({ topic: 'x', transcript: [] }));
+});
+
+test('learning plan links are checked sources only, in the student language', async () => {
+  const r = resourcesFor('Docker', 'hi-IN');
+  assert.ok(r.every((x) => /^https:\/\/(roadmap\.sh|www\.youtube\.com|nptel\.ac\.in)\//.test(x.url)));
+  assert.ok(r.some((x) => x.url === 'https://roadmap.sh/docker'));
+  assert.match(r.find((x) => x.url.includes('youtube')).url, /Hindi/);
+  assert.equal(resourcesFor('Underwater Basket Weaving').some((x) => x.url.includes('roadmap.sh')), false);
+  const fit = await jobFit(offlineProfile(INTRO), 'We are hiring a backend intern who knows Docker, Kubernetes and SQL for our team in Bhubaneswar.', 'en-IN');
+  assert.ok(fit.gapPlan.length && fit.gapPlan.every((g, i) => g.week === i + 1 && g.resources.length));
+});

@@ -1,0 +1,14 @@
+{
+  "name": "saathi",
+  "version": "1.0.0",
+  "description": "Saathi - a voice-first career copilot for students in Bharat. Built for HackOdisha 6.0.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "license": "MIT"
+}

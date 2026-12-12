@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saathi · speak your story, get hired for it</title>
+  <meta name="description" content="A voice-first career copilot for students across Bharat. Built at HackOdisha 6.0.">
+  <meta name="theme-color" content="#16181d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
+    <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3-11 5"/></symbol>
+  </svg>
+
+  <header class="top">
+    <a class="brand" href="/" aria-label="Saathi home">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" rx="10"/>
+        <path d="M10 22v-4M15 26v-12M20 29V11M25 25v-10M30 21v-2"/>
+      </svg>
+      <span class="brand-name">Saathi</span>
+      <span class="brand-tag">Speak your story. Get hired for it.</span>
+    </a>
+    <span class="live-pill" id="live-pill">Offline demo</span>
+  </header>
+
+  <div class="shell">
+    <aside class="rail">
+      <nav class="route card" aria-label="Steps">
+        <p class="route-title">Your route</p>
+        <ol>
+          <li><button data-view="speak" class="active"><span class="node">1</span>Speak</button></li>
+          <li><button data-view="profile"><span class="node">2</span>Profile</button></li>
+          <li><button data-view="fit"><span class="node">3</span>Job fit</button></li>
+          <li><button data-view="interview"><span class="node">4</span>Interview</button></li>
+          <li><button data-view="gd"><span class="node">5</span>GD round</button></li>
+          <li><button data-view="team"><span class="node">6</span>Team up</button></li>
+          <li><button data-view="export"><span class="node">7</span>Share</button></li>
+        </ol>
+      </nav>
+      <section class="powered card" aria-label="Sponsor integrations">
+        <p class="route-title">Powered by</p>
+        <ul class="sponsors" id="sponsors"></ul>
+      </section>
+    </aside>
+
+    <main>
+      <!-- 1. SPEAK -->
+      <section id="view-speak" class="view">
+        <h1 class="title">Tell Saathi <mark>who you are</mark>.</h1>
+        <p class="lede">Talk the way you would to a senior over chai: your name, what you study, what you have built,
+          what you want next. Hindi, English, Hinglish, Bengali, Telugu… all fine.</p>
+
+        <div class="stage">
+          <button id="mic" class="mic-big" aria-pressed="false">
+            <svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>
+            <span class="mic-label">Tap to talk</span>
+          </button>
+          <div class="stage-side">
+            <div class="wave" id="wave" aria-hidden="true"></div>
+            <div class="stage-row">
+              <label class="lang">Language
+                <select id="lang">
+                  <option value="indic-auto">Auto-detect</option>
+                  <option value="en-IN">English</option>
+                  <option value="hi-IN">हिन्दी Hindi</option>
+                  <option value="bn-IN">বাংলা Bengali</option>
+                  <option value="te-IN">తెలుగు Telugu</option>
+                  <option value="ta-IN">தமிழ் Tamil</option>
+                  <option value="mr-IN">मराठी Marathi</option>
+                  <option value="kn-IN">ಕನ್ನಡ Kannada</option>
+                  <option value="ml-IN">മലയാളം Malayalam</option>
+                  <option value="gu-IN">ગુજરાતી Gujarati</option>
+                  <option value="pa-IN">ਪੰਜਾਬੀ Punjabi</option>
+                </select>
+              </label>
+              <p class="hint" id="voice-hint"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card pad">
+          <label class="field" for="transcript">Transcript <span class="muted">edit freely, or just type</span></label>
+          <textarea id="transcript" rows="7" placeholder="My name is … I'm a 3rd-year B.Tech student at … I built …"></textarea>
+          <div class="row">
+            <button id="build" class="btn primary">Build my profile <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            <button id="sample" class="btn">Try a sample student</button>
+          </div>
+        </div>
+
+        <div class="card pad flat">
+          <h2 class="h3"><svg class="ic" aria-hidden="true"><use href="#i-git"/></svg> Add proof from your code <span class="muted">optional</span></h2>
+          <p>Saathi reads your public GitHub repos and turns languages and topics into skill evidence on your graph.</p>
+          <div class="row">
+            <input id="gh" placeholder="GitHub username" autocomplete="off" spellcheck="false" maxlength="39" aria-label="GitHub username">
+            <button id="gh-go" class="btn">Add code evidence</button>
+          </div>
+          <p class="hint" id="gh-out"></p>
+        </div>
+      </section>
+
+      <!-- 2. PROFILE -->
+      <section id="view-profile" class="view" hidden>
+        <div id="profile-empty" class="card pad empty">
+          <h2 class="h2">Your profile is waiting for your voice.</h2>
+          <p>Speak or type your intro on the first step and Saathi builds it here.</p>
+          <button class="btn primary" data-goto="speak">Go to Speak <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </div>
+        <div id="profile-body" hidden>
+          <div class="profile-head">
+            <div>
+              <h1 class="title" id="p-name"></h1>
+              <p class="lede strong" id="p-headline"></p>
+            </div>
+            <button id="p-listen" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Hear summary</button>
+          </div>
+          <p class="summary" id="p-summary"></p>
+          <dl class="facts">
+            <div class="card"><dt>Education</dt><dd id="p-edu"></dd></div>
+            <div class="card"><dt>Goal</dt><dd id="p-goal"></dd></div>
+          </dl>
+          <div class="card graph-wrap">
+            <svg id="graph" role="img" aria-label="Skill graph"></svg>
+            <ul class="legend" id="legend"></ul>
+          </div>
+          <div class="cols">
+            <div class="card pad">
+              <h2 class="h3">Skills and evidence</h2>
+              <ul id="p-skills" class="skills"></ul>
+            </div>
+            <div class="card pad">
+              <h2 class="h3">Projects</h2>
+              <ul id="p-projects" class="projects"></ul>
+            </div>
+          </div>
+          <div class="card pad progress-card">
+            <h2 class="h3">Your progress</h2>
+            <p class="hint">Every answer, GD and job check is kept in this browser, so you can see yourself improve over the weeks.</p>
+            <div id="progress" class="progress-grid"></div>
+            <details class="progress-table"><summary>See as a table</summary><table><thead><tr><th>When</th><th>What</th><th>Result</th></tr></thead><tbody id="progress-rows"></tbody></table></details>
+          </div>
+          <p class="hint" id="p-meta"></p>
+        </div>
+      </section>
+
+      <!-- 3. FIT -->
+      <section id="view-fit" class="view" hidden>
+        <h1 class="title">Will this job <mark>shortlist you</mark>?</h1>
+        <p class="lede">Paste a job or internship description. Saathi scores the match the way an ATS does, with a fixed keyword
+          method so the number is repeatable, then rewrites your bullets for it. No invented experience.</p>
+        <div class="card pad">
+          <label class="field" for="jd">Job description</label>
+          <textarea id="jd" rows="7" placeholder="Paste the JD here…"></textarea>
+          <div class="row">
+            <button id="fit-go" class="btn primary">Check my fit <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            <button id="fit-sample" class="btn">Sample JD</button>
+          </div>
+        </div>
+        <div id="fit-out" hidden>
+          <div class="fit-top ink-panel">
+            <div class="score" id="fit-score"><span></span><small>match</small></div>
+            <div class="fit-read">
+              <p class="verdict" id="fit-verdict"></p>
+              <p class="chip-line"><b>You have</b> <span id="fit-matched" class="chips"></span></p>
+              <p class="chip-line"><b>Missing</b> <span id="fit-missing" class="chips"></span></p>
+            </div>
+          </div>
+          <div class="cols">
+            <div class="card pad">
+              <h2 class="h3">Bullets tailored to this job</h2>
+              <ul id="fit-bullets" class="bullets"></ul>
+            </div>
+            <div class="card pad">
+              <div class="plan-head">
+                <h2 class="h3">Your free learning plan</h2>
+                <span id="plan-progress" class="plan-progress"></span>
+              </div>
+              <ol id="fit-gaps" class="gaps plan"></ol>
+            </div>
+          </div>
+          <div class="card pad tailored">
+            <div>
+              <h2 class="h3">A resume for this job</h2>
+              <p>Your summary rewritten for this role, the skills it asks for listed first, and the tailored bullets above. Nothing invented.
+                Print it to PDF, or copy it into <a href="https://resumefit.cc/" target="_blank" rel="noopener noreferrer">ResumeFit</a> to polish the layout.</p>
+            </div>
+            <div class="x-btns">
+              <button id="fit-print" class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Tailored resume to PDF</button>
+              <button id="fit-copy" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy for ResumeFit</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. INTERVIEW -->
+      <section id="view-interview" class="view" hidden>
+        <h1 class="title">An interview that <mark>meets your level</mark>.</h1>
+        <p class="lede">Answer out loud, in the language you think in. Score 7 or more and the next question gets harder; 4 or less and it eases off.</p>
+        <div class="diff card">
+          <span class="diff-k">Difficulty</span>
+          <ol id="diff" aria-label="Difficulty level"><li></li><li></li><li></li><li></li><li></li></ol>
+          <span id="diff-label" class="diff-v"></span>
+        </div>
+        <div class="iv-opts card">
+          <label class="lang">Interview language
+            <select id="iv-lang">
+                  <option value="en-IN">English</option>
+                  <option value="hi-IN">हिन्दी Hindi</option>
+                  <option value="bn-IN">বাংলা Bengali</option>
+                  <option value="te-IN">తెలుగు Telugu</option>
+                  <option value="ta-IN">தமிழ் Tamil</option>
+                  <option value="mr-IN">मराठी Marathi</option>
+                  <option value="kn-IN">ಕನ್ನಡ Kannada</option>
+                  <option value="ml-IN">മലയാളം Malayalam</option>
+                  <option value="gu-IN">ગુજરાતી Gujarati</option>
+                  <option value="pa-IN">ਪੰਜਾਬੀ Punjabi</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="iv-hands">
+            <span><b>Hands-free</b> like a phone screen: Saathi asks aloud, listens for up to a minute, and submits when you pause.</span></label>
+          <p class="hint iv-odia">Odia is coming: Gnani does not recognise it yet, so it is on our roadmap.</p>
+        </div>
+        <div id="iv-idle" class="ink-panel start">
+          <div>
+            <h2 class="h2">Ready when you are.</h2>
+            <p>Questions come from your own skills and projects. Speak or type each answer.</p>
+          </div>
+          <button id="iv-start" class="btn primary">Start interview <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </div>
+        <div id="iv-live" hidden>
+          <div class="question ink-panel">
+            <span class="tag" id="iv-type"></span>
+            <p id="iv-q"></p>
+            <button id="iv-hear" class="btn ghost-dark small"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Hear it</button>
+          </div>
+          <div class="card pad">
+            <label class="field" for="iv-answer">Your answer</label>
+            <textarea id="iv-answer" rows="5" placeholder="Speak with the mic or type…"></textarea>
+            <div class="row">
+              <button id="iv-mic" class="btn mic-small" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span class="mic-label">Answer by voice</span></button>
+              <button id="iv-submit" class="btn primary">Submit answer</button>
+              <span id="iv-timer" class="timer" role="timer" aria-live="off" hidden></span>
+              <button id="iv-reset" class="btn quiet">Restart</button>
+            </div>
+          </div>
+          <div id="iv-grade" class="grade card pad" hidden></div>
+        </div>
+        <h2 class="h3 section-h">History</h2>
+        <ol id="iv-history" class="history"></ol>
+      </section>
+
+      <!-- 5. GD ROUND -->
+      <section id="view-gd" class="view" hidden>
+        <h1 class="title">Group discussion. <mark>Get a word in.</mark></h1>
+        <p class="lede">Most placement drives have a GD round before the interview. Three AI candidates argue a topic out loud.
+          Open if you can, make your points, bring others in, and sum up. Saathi scores you the way a GD panel does.</p>
+
+        <div id="gd-setup" class="card pad">
+          <label class="field" for="gd-topic">Topic</label>
+          <select id="gd-topic"></select>
+          <div class="gd-opts">
+            <label class="lang">Discussion language
+              <select id="gd-lang">
+                  <option value="en-IN">English</option>
+                  <option value="hi-IN">हिन्दी Hindi</option>
+                  <option value="bn-IN">বাংলা Bengali</option>
+                  <option value="te-IN">తెలుగు Telugu</option>
+                  <option value="ta-IN">தமிழ் Tamil</option>
+                  <option value="mr-IN">मराठी Marathi</option>
+                  <option value="kn-IN">ಕನ್ನಡ Kannada</option>
+                  <option value="ml-IN">മലയാളം Malayalam</option>
+                  <option value="gu-IN">ગુજરાતી Gujarati</option>
+                  <option value="pa-IN">ਪੰਜਾਬੀ Punjabi</option>
+              </select>
+            </label>
+            <label class="lang">Length
+              <select id="gd-len"><option value="180">3 minutes</option><option value="300" selected>5 minutes</option><option value="600">10 minutes</option></select>
+            </label>
+            <label class="check"><input type="checkbox" id="gd-fast"><span><b>Instant voices</b>: use this device's voices instead of Gnani, for slow networks</span></label>
+          </div>
+          <div class="row"><button id="gd-start" class="btn primary">Start the GD <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+          <p class="hint">You get 10 seconds to think. Speak first and you earn initiative marks.</p>
+        </div>
+
+        <div id="gd-live" hidden>
+          <div class="ink-panel gd-head">
+            <div>
+              <span class="tag">Topic</span>
+              <p id="gd-topic-live" class="gd-topic"></p>
+            </div>
+            <div class="gd-clock"><span id="gd-clock">5:00</span><small id="gd-phase">Think</small></div>
+          </div>
+          <ul id="gd-seats" class="gd-seats" aria-label="Participants"></ul>
+          <div class="card pad">
+            <ol id="gd-feed" class="gd-feed" aria-live="polite"></ol>
+            <div id="gd-window" class="gd-window" hidden><i></i><span>Your chance: jump in</span></div>
+            <div class="row gd-controls">
+              <button id="gd-mic" class="btn primary mic-small" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span class="mic-label">Jump in</span></button>
+              <input id="gd-say" maxlength="600" placeholder="…or type your point and press Enter" aria-label="Type your point">
+              <button id="gd-end" class="btn">End and score</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="gd-result" hidden>
+          <div class="fit-top ink-panel">
+            <div class="score" id="gd-score"><span></span><small>out of 10</small></div>
+            <div class="fit-read">
+              <p class="verdict" id="gd-verdict"></p>
+              <p id="gd-stats" class="gd-stats"></p>
+            </div>
+          </div>
+          <div class="cols">
+            <div class="card pad">
+              <h2 class="h3">How the panel saw you</h2>
+              <ul id="gd-parts" class="bars"></ul>
+            </div>
+            <div class="card pad">
+              <h2 class="h3">Next time</h2>
+              <p id="gd-best" class="impact"></p>
+              <ul id="gd-strengths" class="plain ok-list"></ul>
+              <ul id="gd-improve" class="bullets"></ul>
+            </div>
+          </div>
+          <div class="row"><button id="gd-again" class="btn primary">Another GD</button></div>
+        </div>
+      </section>
+
+      <!-- 6. TEAM -->
+      <section id="view-team" class="view" hidden>
+        <h1 class="title">Teammates who <mark>complete you</mark>.</h1>
+        <p class="lede">Saathi matches people whose skills cover your gaps, not copies of you, then drafts a team charter laid out as
+          <a href="https://teamski.in" target="_blank" rel="noopener noreferrer">Teamski</a> channels, each with a job for its AI agent.</p>
+        <div class="card pad">
+          <label class="field" for="idea">What do you want to build?</label>
+          <input id="idea" maxlength="200" placeholder="e.g. Odia language AI tools for farmers">
+          <label class="check"><input type="checkbox" id="consent">
+            <span>List me so others can find me (first name and skills only, auto-deleted after 6 hours)</span></label>
+          <div class="row"><button id="team-go" class="btn primary">Find my team <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+        </div>
+        <div id="team-out" hidden>
+          <ul id="matches" class="matches"></ul>
+          <div class="ink-panel charter">
+            <div class="profile-head">
+              <div><h2 class="h2" id="c-name"></h2><p id="c-pitch"></p></div>
+              <button id="c-copy" class="btn primary small"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy charter</button>
+            </div>
+            <div class="cols">
+              <div><h3 class="h4">Roles</h3><ul id="c-roles" class="plain"></ul><h3 class="h4">36-hour plan</h3><ul id="c-plan" class="plain"></ul></div>
+              <div><h3 class="h4">Teamski channels</h3><ul id="c-channels" class="plain"></ul></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. EXPORT -->
+      <section id="view-export" class="view" hidden>
+        <h1 class="title">Take your proof <mark>everywhere</mark>.</h1>
+        <p class="lede">Everything Saathi learned about you, packaged for the platforms recruiters already use.</p>
+        <div class="grid">
+          <article class="card pad">
+            <h2 class="h3">Livefolio · ResumeFit</h2>
+            <p>Print a clean one-page resume to PDF. Upload it to <a href="https://livefolio.me/" target="_blank" rel="noopener noreferrer">Livefolio</a>
+              for a live portfolio site, or to <a href="https://resumefit.cc/" target="_blank" rel="noopener noreferrer">ResumeFit</a> to tailor it per job.</p>
+            <button id="x-resume" class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Resume to PDF</button>
+          </article>
+          <article class="card pad">
+            <h2 class="h3">Fueler</h2>
+            <p>Each project as a proof-of-work card: what you built, the result, the stack. Paste into your
+              <a href="https://fueler.io" target="_blank" rel="noopener noreferrer">Fueler</a> profile.</p>
+            <button id="x-fueler" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy proof-of-work cards</button>
+          </article>
+          <article class="card pad">
+            <h2 class="h3">Adaption</h2>
+            <p>Your interview answers, with emails, phone numbers and ID numbers removed, become a training set in
+              <a href="https://adaptionlabs.ai/" target="_blank" rel="noopener noreferrer">Adaption</a> Adaptive Data, to train a coach on real student answers.</p>
+            <div class="x-btns">
+              <button id="x-adaption" class="btn primary" hidden><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Send to Adaption</button>
+              <button id="x-dataset" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Download JSONL</button>
+            </div>
+            <div id="x-adaption-out" class="x-out" aria-live="polite" hidden></div>
+          </article>
+          <article class="card pad">
+            <h2 class="h3">Teamski</h2>
+            <p>Your team charter as Markdown, ready to paste into a new Teamski workspace.</p>
+            <button id="x-charter" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Download charter</button>
+          </article>
+        </div>
+        <div class="ink-panel privacy">
+          <div>
+            <h2 class="h3">Your data stays with you</h2>
+            <p>Your profile lives in this browser only. Before any text goes to an AI provider, the server removes phone numbers, emails,
+              Aadhaar and PAN numbers.</p>
+          </div>
+          <button id="x-forget" class="btn danger">Forget everything</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="foot">
+    <details>
+      <summary>AI calls this session <span id="calls-count">0</span></summary>
+      <ol id="calls" class="calls"></ol>
+    </details>
+    <span>Built at HackOdisha 6.0 · NIT Rourkela</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <article id="print-resume" class="print-only"></article>
+</body>
+</html>
