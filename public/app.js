@@ -2,6 +2,7 @@ import { startRecording } from './recorder.js';
 import { renderSkillGraph } from './graph.js';
 import { makeTest, gradeTest, dailyQuestion } from './aptitude-bank.js';
 import { CODING, HR, OUTREACH } from './practice-bank.js';
+import { readiness, interviewStats } from './readiness.js';
 import { speechStats, dayKey, streakOf, bestStreak, lastWeek, TRACKS, daysUntil } from './coach.js';
 
 // ---------------------------------------------------------------- helpers --
@@ -625,6 +626,7 @@ async function turn(answer) {
     if (answer && r.grade) {
       const at = Date.now();
       iv.history.push({ q: iv.current.text, a: answer, score: r.grade.score, difficulty: iv.difficulty, feedback: r.grade.feedback, lang: ivLang(), at,
+        skill: iv.current.type === 'behavioral' ? 'Behavioural' : iv.current.skill || '',
         coach: { words: coach.words, wpm: coach.wpm, fillers: coach.fillerCount } });
       state.progress.scores.push({ at, score: r.grade.score, difficulty: iv.difficulty });
       state.progress.scores = state.progress.scores.slice(-200);
@@ -681,6 +683,7 @@ function renderInterview() {
   }
   $('#iv-history').replaceChildren(...[...iv.history].reverse().map((t) =>
     h('li', {}, h('div', { class: 'grade-top' }, h('b', {}, `${t.score}/10`), h('small', {}, `level ${t.difficulty}`)), h('p', {}, t.q), h('small', { class: 'muted' }, t.feedback || ''))));
+  renderIvStats();
 }
 
 // --------------------------------------------------------------------- gd --
@@ -1094,6 +1097,7 @@ function renderHome() {
     b.dataset.to = to;
     b.replaceChildren(label, ' ', s('svg', { class: 'ic', 'aria-hidden': 'true' }, s('use', { href: '#i-arrow' })));
   }
+  renderReady();
   renderStreak();
   renderTrack();
   renderTools();
@@ -1742,6 +1746,95 @@ function renderMockBar() {
   next.hidden = !done;
   next.firstChild.textContent = last ? 'See my report ' : 'Next round ';
   $('#mock-skip').hidden = done;
+}
+
+// ---------------------------------------------------- placement readiness --
+const READY_TEXT = {
+  start: 'Try at least 3 kinds of round to see how ready you are.',
+  ready: 'Shortlist-ready for most campus drives.',
+  close: 'Close. Lift your weakest area and you are there.',
+  'not-yet': 'Not yet. Focus on your weakest area first.',
+};
+function renderReady() {
+  const box = $('#ready');
+  const r = readiness(state.progress);
+  // The radar: six axes on one 0-100 scale, one series, every point labelled.
+  const W = 400, H = 300, cx = W / 2, cy = H / 2 + 4, R = 102;
+  const pt = (i, v) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / r.areas.length; return [cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v]; };
+  const poly = (vals) => vals.map((v, i) => pt(i, v).map((n) => n.toFixed(1)).join(',')).join(' ');
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'radar', role: 'img',
+    'aria-label': `Readiness by area: ${r.areas.map((a) => `${a.label} ${a.value == null ? 'not tried' : `${a.value}%`}`).join(', ')}` });
+  for (const ring of [0.25, 0.5, 0.75, 1]) svg.append(s('polygon', { class: `ring${ring === 1 ? ' outer' : ''}`, points: poly(r.areas.map(() => ring)) }));
+  r.areas.forEach((a, i) => { const [x, y] = pt(i, 1); svg.append(s('line', { class: 'spoke', x1: cx, y1: cy, x2: x, y2: y })); });
+  const shape = s('polygon', { class: 'shape', points: poly(r.areas.map((a) => (a.value ?? 0) / 100)) });
+  svg.append(shape);
+  r.areas.forEach((a, i) => {
+    const [x, y] = pt(i, (a.value ?? 0) / 100);
+    if (a.value != null) svg.append(s('circle', { class: 'dot', cx: x, cy: y, r: 4.5 }, s('title', {}, `${a.label}: ${a.value}% (last ${Math.min(5, a.attempts)} tries)`)));
+    const [lx, ly] = pt(i, 1.2);
+    const anchor = Math.abs(lx - cx) < 8 ? 'middle' : lx > cx ? 'start' : 'end';
+    const t = s('text', { x: lx, y: ly - 3, 'text-anchor': anchor, class: 'lbl' }, a.short);
+    const v = s('text', { x: lx, y: ly + 14, 'text-anchor': anchor, class: `val${a.value == null ? ' none' : ''}` }, a.value == null ? 'not tried' : `${a.value}%`);
+    const link = s('a', { href: '#', class: 'axis' }, t, v);
+    link.addEventListener('click', (e) => { e.preventDefault(); show(a.view); });
+    svg.append(link);
+  });
+  const big = h('b', { class: 'ready-n' }, r.overall == null ? '–' : '0%');
+  const w = r.weakest;
+  box.replaceChildren(
+    h('div', { class: 'ready-chart' }, svg),
+    h('div', { class: 'ready-side' },
+      h('h2', { class: 'h3' }, 'Placement readiness'),
+      h('p', { class: 'ready-score' }, big, h('span', {}, r.overall == null ? '' : 'overall')),
+      h('p', { class: 'ready-verdict' }, READY_TEXT[r.verdict]),
+      h('p', { class: 'hint' }, `Average of your last 5 tries in each area. Based on ${r.tried} of ${r.total} areas.${r.untried.length && r.tried ? ` Not tried yet: ${r.untried.map((a) => a.short).join(', ')}.` : ''}`),
+      w && r.tried >= 2 ? h('button', { class: 'btn primary', onclick: () => show(w.view) }, `Practise ${w.label.toLowerCase()} (${w.value}%)`, ' ', s('svg', { class: 'ic', 'aria-hidden': 'true' }, s('use', { href: '#i-arrow' })))
+        : r.untried[0] ? h('button', { class: 'btn primary', onclick: () => show(r.untried[0].view) }, `Try ${r.untried[0].label.toLowerCase()}`) : null,
+      h('p', { class: 'hint small' }, 'The 70% and 55% marks are Saathi’s practice guide, not any company’s cut-off.')));
+  if (r.overall != null) countUp(big, r.overall, (v) => `${v}%`, 900);
+  shape.classList.add('grow');
+}
+
+// --------------------------------------------------- interview analytics --
+function renderIvStats() {
+  const box = $('#iv-stats');
+  const st = interviewStats(state.interview.history);
+  box.hidden = st.n === 0;
+  if (!st.n) return;
+  const tile = (k, v, sub, cls = '') => h('div', { class: `stat ${cls}` }, h('small', {}, k), h('b', {}, v), sub ? h('span', {}, sub) : null);
+  const change = st.change == null ? 'after 10 answers, the change shows here'
+    : st.change > 0 ? `▲ ${st.change} on your 5 before` : st.change < 0 ? `▼ ${Math.abs(st.change)} on your 5 before` : 'same as your 5 before';
+  // Score line: 0-10 on one axis, one series, a dot per answer.
+  const narrow = innerWidth < 760, W = narrow ? 420 : 1000, H = narrow ? 200 : 230, L = 34, B = 26, T = 12, Rr = 12;
+  const xs = st.series, n = xs.length;
+  const x = (i) => (n === 1 ? (L + W - Rr) / 2 : L + (i * (W - L - Rr)) / (n - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / 10);
+  const chart = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'spark', role: 'img', 'aria-label': `Scores of your last ${n} answers: ${xs.map((p) => p.score).join(', ')}` });
+  for (const g of [0, 5, 10]) chart.append(s('line', { class: g ? 'grid' : 'base', x1: L, x2: W - Rr, y1: y(g), y2: y(g) }), s('text', { class: 'tick', x: L - 8, y: y(g) + 4, 'text-anchor': 'end' }, String(g)));
+  chart.append(s('line', { class: 'bar7', x1: L, x2: W - Rr, y1: y(7), y2: y(7) }));
+  if (n > 1) chart.append(s('polyline', { class: 'line', points: xs.map((p, i) => `${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join(' ') }));
+  xs.forEach((p, i) => chart.append(s('circle', { class: 'pt', cx: x(i), cy: y(p.score), r: 6 }, s('title', {}, `${p.score}/10${p.level ? `, level ${p.level}` : ''}${p.at ? `, ${day(p.at)}` : ''}`))));
+  chart.append(s('text', { class: 'tick', x: L, y: H - 4 }, n > 1 ? 'older' : ''), s('text', { class: 'tick', x: W - Rr, y: H - 4, 'text-anchor': 'end' }, 'latest'));
+  const sk = st.skills;
+  const bar = (row) => { const f = h('i'); f.style.setProperty('--w', `${row.avg * 10}%`); return h('li', {}, h('span', {}, row.skill, h('small', {}, ` ${row.n} answer${row.n === 1 ? '' : 's'}`)), h('span', { class: 'bar', role: 'img', 'aria-label': `${row.avg} out of 10` }, f), h('b', {}, `${row.avg}`)); };
+  const sp = st.speech;
+  const arrow = (a, b, better) => (a == null || b == null ? null : `${a} → ${b}${a === b ? '' : (better(b, a) ? ' (better)' : ' (worse)')}`);
+  box.replaceChildren(
+    h('div', { class: 'iv-stats-head' }, h('h2', { class: 'h3' }, 'Your interview analytics'), h('span', { class: 'hint' }, `${st.n} answer${st.n === 1 ? '' : 's'}`)),
+    h('div', { class: 'stats' },
+      tile('Recent average', `${st.recent}/10`, change, st.change > 0 ? 'up' : st.change < 0 ? 'down' : ''),
+      tile('Overall average', `${st.avg}/10`, `best answer ${st.best}/10`),
+      tile('Highest level', `${st.topLevel} of 5`, ['', 'Warm-up', 'Basics', 'Placement-ready', 'Strong', 'Top product company'][st.topLevel] || '')),
+    chart,
+    h('p', { class: 'hint spark-key' }, 'Each dot is one answer. The dashed line is 7/10: score at or above it and the next question gets harder.'),
+    sk.length ? h('div', { class: 'iv-skills' }, h('h3', { class: 'h4' }, sk.length > 1 ? 'Strongest to weakest topics' : 'Topics'), h('ul', { class: 'bars' }, sk.slice(0, 6).map(bar)),
+      sk.length > 1 ? h('p', { class: 'hint' }, `Practise more on ${sk.at(-1).skill}: your lowest average.`) : null) : null,
+    sp ? h('div', { class: 'iv-speech' }, h('h3', { class: 'h4' }, 'How you speak, early answers → recent answers'),
+      h('ul', { class: 'plain' }, [
+        sp.early.wpm && sp.late.wpm ? h('li', {}, h('b', {}, 'Pace: '), `${sp.early.wpm} → ${sp.late.wpm} words a minute (120 to 160 is comfortable to follow)`) : null,
+        sp.early.fillersPer100 != null ? h('li', {}, h('b', {}, 'Filler words: '), `${arrow(sp.early.fillersPer100, sp.late.fillersPer100, (b, a) => b < a)} per 100 words`) : null,
+        h('li', {}, h('b', {}, 'Answer length: '), `${arrow(sp.early.words, sp.late.words, (b, a) => Math.abs(b - 80) < Math.abs(a - 80))} words (60 to 120 suits most questions)`),
+      ].filter(Boolean))) : null);
 }
 
 // ------------------------------------------------------------- chrome ------

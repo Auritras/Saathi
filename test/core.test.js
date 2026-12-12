@@ -288,3 +288,36 @@ test('every coding example is correct, checked against reference solutions', asy
     }
   }
 });
+
+test('readiness: last 5 tries per area, untried areas left out, verdict needs 3 areas', async () => {
+  const { readiness } = await import('../public/readiness.js');
+  const empty = readiness({});
+  assert.equal(empty.overall, null); assert.equal(empty.tried, 0); assert.equal(empty.verdict, 'start');
+  const p = {
+    apt: [10, 20, 60, 70, 80, 90, 100].map((score) => ({ score })), // last 5: 60..100 -> 80
+    coding: [{ score: 9 }, { score: 7 }],                            // 8/10 -> 80
+    scores: [{ score: 4 }],                                          // 40
+    gds: [], hr: [], fits: [{ score: 38 }],
+  };
+  const r = readiness(p);
+  const v = Object.fromEntries(r.areas.map((a) => [a.key, a.value]));
+  assert.deepEqual(v, { aptitude: 80, coding: 80, gd: null, interview: 40, hr: null, fit: 38 });
+  assert.equal(r.tried, 4); assert.equal(r.overall, 60); assert.equal(r.verdict, 'close');
+  assert.equal(r.weakest.key, 'fit');
+  assert.deepEqual(r.untried.map((a) => a.key), ['gd', 'hr']);
+  assert.equal(readiness({ apt: [{ score: 90 }], coding: [{ score: 9 }] }).verdict, 'start');
+});
+
+test('interview analytics: trend, topics and speaking change', async () => {
+  const { interviewStats } = await import('../public/readiness.js');
+  assert.equal(interviewStats([]).n, 0);
+  const h = [4, 5, 5, 6, 5, 7, 8, 7, 9, 8].map((score, i) => ({ score, difficulty: 2 + (i > 5 ? 1 : 0), at: i,
+    skill: i % 2 ? 'SQL' : 'Flutter', coach: { words: 80, wpm: i < 5 ? 110 : 140, fillers: i < 5 ? 4 : 1 } }));
+  const st = interviewStats(h);
+  assert.equal(st.n, 10); assert.equal(st.recent, 7.8); assert.equal(st.change, 2.8);
+  assert.equal(st.best, 9); assert.equal(st.topLevel, 3);
+  assert.deepEqual(st.skills.map((x) => x.skill), ['SQL', 'Flutter']);
+  assert.deepEqual([st.speech.early.wpm, st.speech.late.wpm], [110, 140]);
+  assert.deepEqual([st.speech.early.fillersPer100, st.speech.late.fillersPer100], [5, 1.3]);
+  assert.equal(interviewStats([{ score: 6 }]).change, null);
+});

@@ -761,3 +761,58 @@ details.model p { margin: .5rem 0 0; }
 .code-ex pre { margin: .5rem 0 .35rem; font: 600 .95rem/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--cream); white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-ex pre span { color: var(--cream-dim); }
 .code-ex p { margin: 0; font-size: .9rem; color: var(--cream-dim); }
+
+/* ===================================================== readiness radar == */
+.ready { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem 2rem; align-items: center; margin-top: 1.4rem; }
+.ready:empty { display: none; }
+.ready-chart { min-width: 0; }
+.radar { width: 100%; height: auto; display: block; overflow: visible; }
+.radar .ring { fill: none; stroke: var(--ink); stroke-opacity: .14; stroke-width: 1; }
+.radar .ring.outer { stroke-opacity: .35; }
+.radar .spoke { stroke: var(--ink); stroke-opacity: .14; stroke-width: 1; }
+.radar .shape { fill: var(--marigold); fill-opacity: .55; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; transform-origin: 200px 154px; }
+.radar .shape.grow { animation: radar-in .8s var(--ease) both; }
+@keyframes radar-in { from { transform: scale(.2); opacity: 0; } }
+.radar .dot { fill: var(--ink); stroke: var(--cream); stroke-width: 2; }
+.radar .lbl { font: 700 13px var(--body); fill: var(--ink); }
+.radar .val { font: 800 13px var(--display); fill: var(--ink); font-variant-numeric: tabular-nums; }
+.radar .val.none { font: 600 12px var(--body); fill: var(--ink-2); }
+.radar .axis { cursor: pointer; }
+.radar .axis:hover .lbl, .radar .axis:focus .lbl { text-decoration: underline; }
+.ready-side .h3 { margin: 0; }
+.ready-score { display: flex; align-items: baseline; gap: .5rem; margin: .3rem 0 .2rem; }
+.ready-n { font: 800 clamp(3rem, 6vw, 4.2rem)/1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ready-score span { font-weight: 700; color: var(--ink-2); }
+.ready-verdict { font: 700 1.1rem/1.35 var(--display); margin: 0 0 .5rem; }
+.ready-side .btn { margin: .4rem 0 .6rem; }
+.ready-side .hint.small { font-size: .8rem; margin: 0; }
+
+/* ==================================================== interview analytics == */
+.iv-stats { margin: 1.6rem 0 .4rem; }
+.iv-stats-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.iv-stats-head .h3 { margin: 0; }
+.iv-stats .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 1rem 0; }
+.iv-stats .stat { border: 1.4px solid var(--ink); border-radius: 12px; background: var(--cream-2); padding: .7rem .85rem; display: grid; gap: .15rem; }
+.iv-stats .stat small { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.iv-stats .stat b { font: 800 1.6rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.iv-stats .stat span { font-size: .85rem; color: var(--ink-2); }
+.iv-stats .stat.up span { color: var(--leaf); font-weight: 700; }
+.iv-stats .stat.down span { color: var(--coral); font-weight: 700; }
+.spark { width: 100%; height: auto; display: block; margin: .2rem 0 .4rem; }
+.spark .grid { stroke: var(--ink); stroke-opacity: .12; }
+.spark .base { stroke: var(--ink); stroke-opacity: .5; }
+.spark .bar7 { stroke: var(--leaf); stroke-dasharray: 6 6; stroke-width: 2; }
+.spark .tick { font: 600 15px var(--body); fill: var(--ink-2); }
+.spark-key { margin: 0 0 .4rem; font-size: .85rem; }
+.spark .tick.seven { fill: var(--leaf); }
+.spark .line { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark .pt { fill: var(--marigold); stroke: var(--ink); stroke-width: 1.6; }
+.iv-skills .bars li { grid-template-columns: minmax(8rem, 13rem) 1fr 2.5rem; }
+.iv-skills .bars small { color: var(--ink-2); font-weight: 600; }
+.iv-speech ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; font-size: .95rem; }
+@media (prefers-reduced-motion: reduce) { .radar .shape.grow { animation: none; } }
+@media (max-width: 760px) {
+  .ready { grid-template-columns: 1fr; }
+  .iv-stats .stats { grid-template-columns: 1fr; }
+  .iv-skills .bars li { grid-template-columns: minmax(6rem, 8rem) 1fr 2.2rem; }
+}

@@ -31,6 +31,8 @@ everything for the platforms recruiters already use. It installs on a phone's ho
 - **Coding round, out loud**: explain an approach in any language; graded on method, complexity and edge cases, no code needed.
 - **HR round**: the classic questions, a draft built only from your profile, and feedback on what you said and how you said it.
 - **Speaking coach**: pace, filler words (English and Hindi) and length after every spoken answer.
+- **Placement readiness**: a radar of six areas (aptitude, coding, GD, interview, HR, job fit) from your last 5 tries in each, one overall score, and the weakest area to practise next.
+- **Interview analytics**: score trend, strongest and weakest topics, and how your pace, filler words and answer length change over time.
 - **Daily question and streak**, **placement track planner** and **share cards** (a result image for WhatsApp).
 - **Recruiter messages**: say what you want in any language, get a polite English email, LinkedIn note or referral request.
 - **Placement cell view**: students opt in with a class code and share anonymous numbers only; a class shows nothing until 3 students join.
