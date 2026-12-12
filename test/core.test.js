@@ -13,7 +13,7 @@ import { speechStats, streakOf, bestStreak, daysUntil, TRACKS } from '../public/
 import { languageRule, pickLang, jobFit } from '../lib/career.js';
 
 // Force offline mode for deterministic tests.
-for (const k of ['PRUNE_API_KEY', 'FEATHERLESS_API_KEY', 'GNANI_API_KEY', 'ADAPTION_API_KEY', 'ADAPTATION_API_KEY']) delete process.env[k];
+for (const k of ['PRUNE_API_KEY', 'GNANI_API_KEY', 'ADAPTION_API_KEY', 'ADAPTATION_API_KEY']) delete process.env[k];
 
 const INTRO =
   'My name is Priya Das. I am a third year B.Tech student at NIT Rourkela. ' +

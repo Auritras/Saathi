@@ -18,7 +18,7 @@ Voice-first and Indic-first: the student talks in Hindi, English, Hinglish or an
 ## Capabilities and Constraints
 - Six-step flow: Speak → Profile → Job fit → Interview → Team up → Share.
 - Zero-dependency Node server; vanilla JS front end; strict CSP (no inline scripts/styles, no external hosts).
-- Works offline (rule-based) when no API keys are set; Gnani, Featherless and Prune are called when keys exist.
+- Works offline (rule-based) when no API keys are set; Gnani and Prune are called when keys exist.
 - Odia is not supported by Gnani speech yet.
 
 ## Brand Commitments

@@ -38,7 +38,6 @@ function sponsorStatus() {
   const voice = gnaniConfigured().stt;
   return [
     { sponsor: 'Gnani.ai', role: 'Indic voice in and out (Prisma STT, Timbre TTS), Evon LLM', mode: voice ? 'live' : 'demo' },
-    { sponsor: 'Featherless', role: `Open-weight LLMs for profile, fit and interview${note('featherless')}`, mode: llmMode('featherless') },
     { sponsor: 'Prune', role: `LLM gateway: caching, PII block, signed receipts${note('prune')}`, mode: llmMode('prune') },
     { sponsor: 'ResumeFit', role: 'ATS-style job fit, then hand off a tailored resume', mode: 'built-in' },
     { sponsor: 'Livefolio', role: 'Resume PDF that Livefolio turns into a live portfolio', mode: 'export' },

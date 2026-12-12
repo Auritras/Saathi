@@ -14,7 +14,7 @@ everything for the platforms recruiters already use. It installs on a phone's ho
   │
   ▼
  🧠  Profile + skill graph ── PII stripped on our server ──► LLM router
-  │   (+ GitHub code evidence)                               Prune ► Featherless ► Gnani Evon ► offline rules
+  │   (+ GitHub code evidence)                               Prune ► Gnani Evon ► offline rules
   ▼
  📄  Job fit: deterministic ATS score + tailored resume + free week-by-week learning plan   (ResumeFit flow)
  🎤  Adaptive mock interview in 10 languages, optional hands-free phone-screen mode     (Adaption, Gnani)
@@ -70,7 +70,6 @@ minutes before judging.
 | Sponsor | What Saathi does with it | Where |
 |---|---|---|
 | **Gnani.ai** | Indic voice in and out. **Prisma v3** STT (`POST /stt/v3`, `indic-auto` detection) for the intro and interview answers; **Timbre v3** TTS reads questions aloud; **Evon v3.5** is an Indic-first LLM fallback. Calls are serialised because Vachana allows one active request per key. Audio is recorded as 16 kHz WAV in the browser because Prisma does not accept WebM. | `lib/gnani.js`, `public/recorder.js` |
-| **Featherless** | Open-weight model (default `Qwen/Qwen2.5-7B-Instruct`, configurable) behind profile extraction, job fit, interview grading and team charters. | `lib/llm.js` |
 | **Prune** | First hop of the LLM router: OpenAI-compatible gateway with caching, cheaper routing, PII blocking and a **signed receipt per response**. Receipts appear in the "AI calls" drawer in the footer. | `lib/llm.js`, footer |
 | **ResumeFit** | The Job fit step uses ResumeFit's own idea: an ATS match score that never invents skills, plus tailored bullets and a gap plan. The score is deterministic (keyword coverage + project evidence), not LLM guesswork. Users then finish the resume in ResumeFit. | `lib/career.js#atsScore`, Job fit |
 | **Livefolio** | One-click print of a clean one-page resume to PDF, which is exactly what Livefolio turns into a hosted portfolio site. | Share → Resume → PDF |
@@ -80,7 +79,7 @@ minutes before judging.
 | **Graphify** | The profile **skill graph** (you → skill areas → skills, with dashed arcs for skills used together in a project), fed by voice and GitHub code evidence. The team indexes this repo with Graphify's MCP server / OSS CLI for code Q&A and PR review during the hackathon. | `public/graph.js`, `lib/github.js` |
 | **ArgosX** | Built for "Most Secure Build". See [SECURITY.md](SECURITY.md). Run an ArgosX scan on the deployed URL before submitting. | whole repo |
 
-**What's real and what isn't.** Gnani, Featherless and Prune are called through their documented HTTP APIs. Livefolio, Fueler,
+**What's real and what isn't.** Gnani and Prune are called through their documented HTTP APIs. Livefolio, Fueler,
 ResumeFit and Teamski have no public developer API that we could find, so Saathi integrates through each platform's
 real import path (PDF upload, copy-paste cards, Markdown, JSONL upload) instead of pretending to have an API.
 
@@ -106,7 +105,7 @@ real import path (PDF upload, copy-paste cards, Markdown, JSONL upload) instead 
 ```
 server.js          HTTP server, routing, rate limits, static files
 lib/security.js    headers/CSP, rate limiting, body limits, CSRF check, PII redaction
-lib/llm.js         provider router: Prune → Featherless → Gnani Evon → offline
+lib/llm.js         provider router: Prune → Gnani Evon → offline
 lib/gnani.js       Prisma STT + Timbre TTS (serialised)
 lib/career.js      profile extraction, ATS score, adaptive interview, interview languages
 lib/gd.js          group discussion: AI personas, offline lines, panel-style scoring
