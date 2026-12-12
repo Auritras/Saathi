@@ -38,6 +38,22 @@ npm test                  # 13 unit tests: redaction, skills, ATS, adaptivity, l
 With no keys at all, everything still works: browser speech (Chrome/Edge) and deterministic rule-based "AI", so a live demo can't fail
 because of Wi-Fi. Add keys and the same UI switches to the real sponsor APIs. The header chips show which are `live`.
 
+## Deploy (free, about 5 minutes)
+
+The microphone only works on HTTPS or localhost, so phones need a hosted link. `render.yaml` sets up a free Render web service:
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New + → Blueprint**, pick this repo. Render reads `render.yaml`.
+3. Paste your keys when asked (`GNANI_API_KEY` and the others). Leave any you don't have empty. Keys live only in Render.
+4. **Apply.** The build runs the unit tests, then the app starts at `https://saathi-xxxx.onrender.com`. Every push to `main` redeploys.
+
+What the public settings change: the server trusts Render's proxy for visitor IPs (rate limits stay per person), sends HSTS,
+caps AI calls per visitor (30/min) and for the whole site (1,500/hour) so nobody can drain your credits, and lets visitors
+upload to Adaption and see the free estimate without spending your credits on a run (`ADAPTION_ALLOW_RUN=0`).
+
+Free Render services sleep after about 15 minutes without visitors and take up to a minute to wake. Open the link a few
+minutes before judging.
+
 ## How each sponsor is used
 
 | Sponsor | What Saathi does with it | Where |

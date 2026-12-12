@@ -1,0 +1,47 @@
+# Render blueprint: New + > Blueprint > pick this repo. Render reads this file and
+# creates the web service. Keys are NOT stored here: Render asks for each
+# "sync: false" value when you create the service, and keeps it encrypted.
+services:
+  - type: web
+    name: saathi
+    runtime: node
+    plan: free
+    buildCommand: npm test          # zero dependencies; the build just runs the unit tests
+    startCommand: npm start
+    healthCheckPath: /api/status
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY            # Render's proxy appends the real client IP
+        value: "1"
+      - key: HTTPS                  # Render serves HTTPS, so send HSTS
+        value: "1"
+      - key: LLM_ORDER              # Gnani Evon first: it is the provider that answers today
+        value: gnani,prune,featherless
+      - key: AI_RATE_PER_MIN        # per visitor
+        value: "30"
+      - key: AI_GLOBAL_PER_HOUR     # whole site, protects your credits
+        value: "1500"
+      - key: ADAPTION_ALLOW_RUN     # 0: visitors can upload and see the free estimate, not spend credits
+        value: "0"
+      - key: GNANI_TTS_VOICE
+        value: Shivani
+      - key: PRUNE_BASE_URL
+        value: https://api.withprune.com/v1
+      - key: PRUNE_MODEL
+        value: gpt-4o-mini
+      - key: FEATHERLESS_MODEL
+        value: Qwen/Qwen2.5-7B-Instruct
+      - key: GNANI_API_KEY
+        sync: false
+      - key: PRUNE_API_KEY
+        sync: false
+      - key: FEATHERLESS_API_KEY
+        sync: false
+      - key: ADAPTION_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false

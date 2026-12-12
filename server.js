@@ -13,13 +13,17 @@ import { buildProfile, jobFit, interviewTurn } from './lib/career.js';
 import { matchTeam } from './lib/team.js';
 import { githubEvidence } from './lib/github.js';
 import { TOPICS, publicPersonas, gdTurn, gdScore } from './lib/gd.js';
-import { adaptionConfigured, uploadInterviewDataset, runAdaptation, datasetStatus } from './lib/adaption.js';
+import { adaptionConfigured, adaptionRunAllowed, uploadInterviewDataset, runAdaptation, datasetStatus } from './lib/adaption.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
 const PUBLIC = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
+
+// Per-visitor and whole-site limits on calls that spend AI credits.
+const AI_PER_MIN = Number(process.env.AI_RATE_PER_MIN) || 30;
+const AI_PER_HOUR_ALL = Number(process.env.AI_GLOBAL_PER_HOUR) || 0; // 0 = no site-wide cap
 
 const TTS_LANGS = new Set(['auto', 'en-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'pa-IN', 'ta-IN', 'te-IN']);
 
@@ -45,7 +49,7 @@ function sponsorStatus() {
 
 // [method path] -> { handler, cost }  cost: 'cheap' | 'ai'
 const routes = new Map([
-  ['GET /api/status', { cost: 'cheap', handler: async () => ({ llm: llmProviders().map((p) => p.name), voice: gnaniConfigured(), adaption: adaptionConfigured(), sponsors: sponsorStatus() }) }],
+  ['GET /api/status', { cost: 'cheap', handler: async () => ({ llm: llmProviders().map((p) => p.name), voice: gnaniConfigured(), adaption: adaptionConfigured(), adaptionRun: adaptionConfigured() && adaptionRunAllowed(), sponsors: sponsorStatus() }) }],
   ['POST /api/voice/stt', {
     cost: 'ai',
     handler: async (req, url) => {
@@ -135,7 +139,10 @@ const server = http.createServer(async (req, res) => {
     const route = routes.get(`${req.method} ${url.pathname}`);
     if (!route) throw new HttpError(404, 'Not found');
     if (req.method === 'POST') assertSameOrigin(req);
-    if (route.cost === 'ai' && !rateLimit(`ai:${ip}`, 30)) throw new HttpError(429, 'Too many AI requests, wait a minute');
+    if (route.cost === 'ai') {
+      if (!rateLimit(`ai:${ip}`, AI_PER_MIN)) throw new HttpError(429, 'Too many AI requests, wait a minute');
+      if (AI_PER_HOUR_ALL && !rateLimit('ai:all', AI_PER_HOUR_ALL, 3_600_000)) throw new HttpError(429, 'Saathi is very busy right now. Please try again in a little while.');
+    }
 
     const out = await route.handler(req, url);
     if (out?.binary) {

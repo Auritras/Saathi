@@ -931,7 +931,8 @@ function initExport() {
       h('p', {}, h('b', {}, `${a.rows} answers uploaded`), ` · status: ${a.status}${a.percent != null && a.status === 'running' ? ` (${a.percent}%)` : ''}`),
       h('p', { class: 'muted' }, `Dataset ${a.dataset_id}. ${est}${q}`),
       h('div', { class: 'x-btns' },
-        a.status === 'awaiting_input' && !a.run ? h('button', { class: 'btn small primary', onclick: (e) => busy(e.currentTarget, runAdaption) },
+        a.status === 'awaiting_input' && !a.run && !status.adaptionRun ? h('span', { class: 'muted' }, 'Running is turned off on this public demo; the estimate above is free.') : null,
+        a.status === 'awaiting_input' && !a.run && status.adaptionRun ? h('button', { class: 'btn small primary', onclick: (e) => busy(e.currentTarget, runAdaption) },
           `Run adaptation${a.estimate ? ` (${a.estimate.credits} credit${a.estimate.credits === 1 ? '' : 's'})` : ''}`) : null,
         h('button', { class: 'btn small', onclick: (e) => busy(e.currentTarget, checkAdaption) }, 'Check status')));
   };
