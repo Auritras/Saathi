@@ -7,6 +7,7 @@ import { matchTeam } from '../lib/team.js';
 import { interviewRows, validDatasetId } from '../lib/adaption.js';
 import { gdMetrics, gdTurn, gdScore, TOPICS } from '../lib/gd.js';
 import { resourcesFor } from '../lib/resources.js';
+import { parseJSONReply } from '../lib/llm.js';
 import { languageRule, pickLang, jobFit } from '../lib/career.js';
 
 // Force offline mode for deterministic tests.
@@ -145,4 +146,11 @@ test('learning plan links are checked sources only, in the student language', as
   assert.equal(resourcesFor('Underwater Basket Weaving').some((x) => x.url.includes('roadmap.sh')), false);
   const fit = await jobFit(offlineProfile(INTRO), 'We are hiring a backend intern who knows Docker, Kubernetes and SQL for our team in Bhubaneswar.', 'en-IN');
   assert.ok(fit.gapPlan.length && fit.gapPlan.every((g, i) => g.week === i + 1 && g.resources.length));
+});
+
+test('model replies: JSON with trailing junk, think blocks and braces in strings still parse', () => {
+  const junk = '{"turns":[{"speaker":"Ananya","text":"मैं {सहमत} हूँ \\"quote\\""}]},"next":{"topic":"x"';
+  assert.equal(parseJSONReply(junk).turns[0].speaker, 'Ananya');
+  assert.equal(parseJSONReply('<think>{"no":1}</think> Sure: {"ok":true}').ok, true);
+  assert.equal(parseJSONReply('no json here'), null);
 });
