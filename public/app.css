@@ -753,3 +753,11 @@ details.model p { margin: .5rem 0 0; }
   .route > ol { flex: none; overflow: visible; }
   .route { align-items: center; }
 }
+
+/* worked examples under a coding question */
+.code-ex { display: grid; gap: .7rem; margin-top: 1rem; max-width: 62ch; }
+.code-ex .ex { border: 1.4px solid #3a3e47; border-radius: 12px; padding: .7rem .9rem; background: #1f2229; }
+.code-ex .ex-k { font: 800 .72rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--marigold); }
+.code-ex pre { margin: .5rem 0 .35rem; font: 600 .95rem/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--cream); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-ex pre span { color: var(--cream-dim); }
+.code-ex p { margin: 0; font-size: .9rem; color: var(--cream-dim); }

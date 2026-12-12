@@ -258,3 +258,33 @@ test('placement cell: hidden below 3 students, only numbers stored, members can 
   assert.throws(() => cleanCode('x'));
   assert.throws(() => cleanCode('<script>'));
 });
+
+test('every coding example is correct, checked against reference solutions', async () => {
+  const { CODING } = await import('../public/practice-bank.js');
+  const solve = {
+    'two-sum': ({ nums, target }) => { const m = new Map(); for (let i = 0; i < nums.length; i++) { if (m.has(target - nums[i])) return [m.get(target - nums[i]), i]; m.set(nums[i], i); } },
+    palindrome: ({ s }) => { const t = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return t === [...t].reverse().join(''); },
+    'max-subarray': ({ nums }) => { let cur = nums[0], best = nums[0]; for (const x of nums.slice(1)) { cur = Math.max(x, cur + x); best = Math.max(best, cur); } return best; },
+    brackets: ({ s }) => { const st = [], pair = { ')': '(', ']': '[', '}': '{' }; for (const c of s) { if ('([{'.includes(c)) st.push(c); else if (st.pop() !== pair[c]) return false; } return !st.length; },
+    'first-unique': ({ s }) => { const n = {}; for (const c of s) n[c] = (n[c] || 0) + 1; return [...s].findIndex((c) => n[c] === 1); },
+    'merge-sorted': ({ a, b }) => { const r = []; let i = 0, j = 0; while (i < a.length && j < b.length) r.push(a[i] <= b[j] ? a[i++] : b[j++]); return [...r, ...a.slice(i), ...b.slice(j)]; },
+    'binary-search': ({ nums, target }) => { let lo = 0, hi = nums.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (nums[m] === target) return m; if (nums[m] < target) lo = m + 1; else hi = m - 1; } return -1; },
+    cycle: ({ values, linkBackTo }) => {
+      const nodes = values.map((v) => ({ v, next: null })); nodes.forEach((n, i) => (n.next = nodes[i + 1] || (linkBackTo >= 0 ? nodes[linkBackTo] : null)));
+      let slow = nodes[0], fast = nodes[0]; while (fast && fast.next) { slow = slow.next; fast = fast.next.next; if (slow === fast) return true; } return false;
+    },
+    'missing-number': ({ nums }) => (nums.length * (nums.length + 1)) / 2 - nums.reduce((a, b) => a + b, 0),
+    'kth-largest': ({ nums, k }) => [...nums].sort((a, b) => b - a)[k - 1],
+    anagram: ({ s, t }) => [...s].sort().join('') === [...t].sort().join(''),
+    stock: ({ prices }) => { let lo = Infinity, best = 0; for (const p of prices) { lo = Math.min(lo, p); best = Math.max(best, p - lo); } return best; },
+  };
+  for (const p of CODING) {
+    assert.ok(p.examples.length >= 1, `${p.id} has an example`);
+    assert.ok(solve[p.id], `${p.id} has a reference solution`);
+    for (const e of p.examples) {
+      assert.deepEqual(solve[p.id](e.args), e.out, `${p.id}: ${e.input}`);
+      assert.equal(e.output, JSON.stringify(e.out).replace(/,/g, ', '), `${p.id}: shown output matches`);
+      assert.ok(e.input && e.why && e.say, `${p.id}: example text`);
+    }
+  }
+});

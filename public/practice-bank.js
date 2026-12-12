@@ -57,6 +57,39 @@ export const CODING = [
     'O(n)', 'O(1)', [['minimum', 'min price', 'lowest', 'cheapest'], ['so far', 'one pass', 'single pass', 'profit', 'difference']], ['prices only fall', 'one day of prices']),
 ];
 
+// One or two worked examples per problem, shown under the question and read out by
+// "Hear it". `args` and `out` are checked against reference solutions in the tests.
+const E = (input, output, why, say, args, out) => ({ input, output, why, say, args, out });
+const EXAMPLES = {
+  'two-sum': [E('nums = [2, 7, 11, 15], target = 9', '[0, 1]', 'nums[0] + nums[1] = 2 + 7 = 9.',
+    'nums is 2, 7, 11, 15 and the target is 9. The answer is indices 0 and 1, because 2 plus 7 is 9.', { nums: [2, 7, 11, 15], target: 9 }, [0, 1])],
+  palindrome: [E('s = "race a car"', 'false', 'Letters only: "raceacar". Backwards it is "racaecar", which differs.',
+    'race a car is not a palindrome: without spaces it is r a c e a c a r, and backwards the middle letters differ.', { s: 'race a car' }, false)],
+  'max-subarray': [E('nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4]', '6', 'The subarray [4, -1, 2, 1] adds up to 6.',
+    'For minus 2, 1, minus 3, 4, minus 1, 2, 1, minus 5, 4, the answer is 6, from the part 4, minus 1, 2, 1.', { nums: [-2, 1, -3, 4, -1, 2, 1, -5, 4] }, 6)],
+  brackets: [
+    E('s = "{[()]}"', 'true', 'Each bracket closes the most recent one still open.', 'Curly, square, round, then their closers in reverse order is valid.', { s: '{[()]}' }, true),
+    E('s = "([)]"', 'false', 'The ] arrives while ( is still the most recent open bracket.', 'Round, square, round close, square close is not valid, because the square bracket closes while the round one is still open.', { s: '([)]' }, false),
+  ],
+  'first-unique': [E('s = "swiss"', '1', '"s" appears three times; "w" at index 1 is the first character that appears once.',
+    'In swiss, the letter s repeats, so the answer is 1, the index of w.', { s: 'swiss' }, 1)],
+  'merge-sorted': [E('a = [1, 3, 5], b = [2, 4, 6, 8]', '[1, 2, 3, 4, 5, 6, 8]', 'Take the smaller front element each time; 8 is left over at the end.',
+    'Merging 1, 3, 5 with 2, 4, 6, 8 gives 1, 2, 3, 4, 5, 6, 8.', { a: [1, 3, 5], b: [2, 4, 6, 8] }, [1, 2, 3, 4, 5, 6, 8])],
+  'binary-search': [E('nums = [1, 3, 5, 7, 9, 11], target = 7', '3', '7 is at index 3.',
+    'In 1, 3, 5, 7, 9, 11, the target 7 is at index 3.', { nums: [1, 3, 5, 7, 9, 11], target: 7 }, 3)],
+  cycle: [E('3 → 2 → 0 → -4, and -4 links back to 2', 'true', 'Following the links from -4 returns to 2, so you would loop forever.',
+    'The list 3, 2, 0, minus 4, where minus 4 points back to 2, has a cycle.', { values: [3, 2, 0, -4], linkBackTo: 1 }, true)],
+  'missing-number': [E('nums = [3, 0, 1]', '2', 'n = 3, so the numbers should be 0 to 3. 0 + 1 + 2 + 3 = 6, and 6 - (3 + 0 + 1) = 2.',
+    'For 3, 0, 1, the numbers 0 to 3 should be there, so the missing one is 2.', { nums: [3, 0, 1] }, 2)],
+  'kth-largest': [E('nums = [3, 2, 1, 5, 6, 4], k = 2', '5', 'Sorted from largest: 6, 5, 4, 3, 2, 1. The 2nd largest is 5.',
+    'For 3, 2, 1, 5, 6, 4 and k equal to 2, the answer is 5, because 6 is the largest and 5 comes next.', { nums: [3, 2, 1, 5, 6, 4], k: 2 }, 5)],
+  anagram: [E('s = "listen", t = "silent"', 'true', 'Both use e, i, l, n, s and t exactly once.',
+    'listen and silent are anagrams: the same six letters, each used once.', { s: 'listen', t: 'silent' }, true)],
+  stock: [E('prices = [7, 1, 5, 3, 6, 4]', '5', 'Buy on day 2 at 1, sell on day 5 at 6: profit 6 - 1 = 5.',
+    'For prices 7, 1, 5, 3, 6, 4, buy at 1 and sell at 6 for a profit of 5.', { prices: [7, 1, 5, 3, 6, 4] }, 5)],
+};
+for (const p of CODING) p.examples = EXAMPLES[p.id] || [];
+
 // ------------------------------------------------------------------- HR --
 export const HR = [
   { id: 'about', q: 'Tell me about yourself.', tip: 'Present, past, future in about a minute: who you are now, one thing you built and its result, and what you want next.' },

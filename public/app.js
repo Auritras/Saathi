@@ -1351,7 +1351,7 @@ function initCoding() {
   $('#code-prob').replaceChildren(...CODING.map((p) => h('option', { value: p.id }, `${p.title} · ${LEVEL[p.level]}`)));
   $('#code-prob').addEventListener('change', (e) => setProblem(e.target.value));
   $('#code-rand').addEventListener('click', () => setProblem(randomOther(CODING, codeProb().id)));
-  $('#code-hear').addEventListener('click', () => speak(codeProb().prompt, 'en-IN'));
+  $('#code-hear').addEventListener('click', () => { const p = codeProb(); speak([p.prompt, ...p.examples.map((e, i) => `${i ? 'Another example' : 'For example'}: ${e.say}`)].join(' '), 'en-IN'); });
   wireMic($('#code-mic'), $('#code-answer'), ivLang);
   $('#code-go').addEventListener('click', (e) => busy(e.currentTarget, gradeCode));
   setProblem(codeProb().id);
@@ -1365,6 +1365,10 @@ function setProblem(id) {
   $('#code-level').textContent = LEVEL[p.level];
   $('#code-title').textContent = p.title;
   $('#code-prompt').textContent = p.prompt;
+  $('#code-ex').replaceChildren(...p.examples.map((e, i) => h('div', { class: 'ex' },
+    h('b', { class: 'ex-k' }, p.examples.length > 1 ? `Example ${i + 1}` : 'Example'),
+    h('pre', {}, h('span', {}, 'Input:  '), e.input, '\n', h('span', {}, 'Output: '), e.output),
+    h('p', {}, e.why))));
   $('#code-answer').value = '';
   $('#code-answer').voiceSecs = 0;
   $('#code-out').hidden = true;
