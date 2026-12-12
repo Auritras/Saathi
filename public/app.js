@@ -1,5 +1,6 @@
 import { startRecording } from './recorder.js';
 import { renderSkillGraph } from './graph.js';
+import { speechStats, dayKey, streakOf, bestStreak, lastWeek, TRACKS, daysUntil } from './coach.js';
 
 // ---------------------------------------------------------------- helpers --
 const $ = (s) => document.querySelector(s);
@@ -26,6 +27,28 @@ const download = (name, text, type = 'text/plain') => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Numbers count up and the ring sweeps, so a result reads as an arrival, not a swap.
+function countUp(node, to, fmt = String, ms = 900) {
+  if (reduced() || ms <= 0) { node.textContent = fmt(to); return; }
+  const dec = Number.isInteger(to) ? 0 : 1;
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / ms);
+    const v = k === 1 ? to : Math.round(to * (1 - 2 ** (-10 * k)) * 10 ** dec) / 10 ** dec;
+    node.textContent = fmt(v);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function setScore(el, value, pct, fmt = String) {
+  el.className = `score ${pct >= 70 ? 'good' : pct >= 40 ? 'mid' : 'low'}`;
+  if (reduced()) { el.style.setProperty('--p', pct); el.querySelector('span').textContent = fmt(value); return; }
+  el.style.setProperty('--p', 0);
+  void el.offsetWidth;
+  requestAnimationFrame(() => el.style.setProperty('--p', pct));
+  countUp(el.querySelector('span'), value, fmt);
+}
 const busy = async (btn, fn) => {
   const kids = [...btn.childNodes];
   btn.disabled = true;
@@ -40,8 +63,9 @@ const fresh = () => ({
   interview: { history: [], difficulty: 2, current: null }, idea: '', team: null,
   memberId: crypto.randomUUID(), calls: [], adaption: null,
   handsFree: false, gd: null, plan: {},
+  daily: {}, track: null, apt: null,
   // Progress over time: kept when an interview restarts.
-  progress: { scores: [], fits: [], skills: [], gds: [] },
+  progress: { scores: [], fits: [], skills: [], gds: [], apt: [] },
 });
 let state = (() => {
   try {
@@ -96,6 +120,8 @@ function renderNav(view) {
     fit: Boolean(state.fit),
     interview: state.interview.history.length > 0,
     gd: Boolean(state.gd?.score),
+    aptitude: state.progress.apt.length > 0,
+    home: false,
     team: Boolean(state.team),
     export: false,
   };
@@ -106,15 +132,21 @@ function renderNav(view) {
     if (active) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   });
 }
-let currentView = 'speak';
+let currentView = 'home';
 const leaveHooks = [];
 function show(view) {
   if (view !== currentView) leaveHooks.forEach((f) => f(view));
-  currentView = view;
-  renderNav(view);
-  document.querySelectorAll('.view').forEach((s) => (s.hidden = s.id !== `view-${view}`));
-  if (view === 'profile') renderProfile();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const swap = () => {
+    currentView = view;
+    renderNav(view);
+    document.querySelectorAll('.view').forEach((s) => (s.hidden = s.id !== `view-${view}`));
+    if (view === 'profile') renderProfile();
+    if (view === 'home') renderHome();
+  };
+  // Cross-fade between views where the browser supports it; plain swap elsewhere.
+  if (document.startViewTransition && !reduced() && document.visibilityState === 'visible') document.startViewTransition(swap);
+  else swap();
+  window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
   document.querySelector(`.route button[data-view="${view}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 document.querySelectorAll('.route button, [data-goto]').forEach((b) =>
@@ -152,7 +184,9 @@ async function startListening({ lang = 'indic-auto', maxSeconds = 30, silenceMs 
   if (status.voice.stt) {
     let resolveWav;
     const wavP = new Promise((r) => { resolveWav = r; });
-    const r = await startRecording({ maxSeconds, silenceMs, onLevel, onAutoStop: (p) => resolveWav(p) });
+    const t = { start: 0, end: 0, auto: false };
+    const r = await startRecording({ maxSeconds, silenceMs, onLevel, onAutoStop: (p) => { t.end ||= Date.now(); t.auto = true; resolveWav(p); } });
+    t.start = Date.now();
     const done = wavP.then(async (wav) => {
       const res = await fetch(`/api/voice/stt?lang=${encodeURIComponent(lang)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
       const j = await res.json().catch(() => ({}));
@@ -161,7 +195,7 @@ async function startListening({ lang = 'indic-auto', maxSeconds = 30, silenceMs 
       renderCalls();
       return (j.transcript || '').trim();
     });
-    return { stop: () => resolveWav(r.stop()), done, engine: 'gnani' };
+    return { stop: () => { t.end ||= Date.now(); resolveWav(r.stop()); }, done, engine: 'gnani', seconds: () => spoke(t, silenceMs) };
   }
   if (!SR) throw Object.assign(new Error('Voice needs Chrome/Edge or a Gnani key on the server. You can type instead.'), { name: 'NoVoice' });
   const sr = new SR();
@@ -169,15 +203,18 @@ async function startListening({ lang = 'indic-auto', maxSeconds = 30, silenceMs 
   sr.continuous = !silenceMs; // hands-free: let the engine end on a pause
   sr.interimResults = false;
   const parts = [];
+  const t = { start: Date.now(), end: 0, auto: Boolean(silenceMs) };
   const done = new Promise((resolve, reject) => {
     sr.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) parts.push(e.results[i][0].transcript); };
-    sr.onend = () => { clearTimeout(cap); resolve(parts.join(' ').trim()); };
+    sr.onend = () => { t.end ||= Date.now(); clearTimeout(cap); resolve(parts.join(' ').trim()); };
     sr.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') reject(new Error(`Mic: ${e.error}`)); };
   });
   const cap = setTimeout(() => sr.stop(), maxSeconds * 1000);
   sr.start();
-  return { stop: () => sr.stop(), done, engine: 'browser' };
+  return { stop: () => { t.end ||= Date.now(); sr.stop(); }, done, engine: 'browser', seconds: () => spoke(t, silenceMs) };
 }
+// Seconds of speech: recording time minus the silence that ended it.
+const spoke = (t, silenceMs) => Math.max(0, ((t.end || Date.now()) - t.start) / 1000 - (t.auto && silenceMs ? silenceMs / 1000 : 0));
 
 const micError = (e) => (e.name === 'NotAllowedError' ? 'Microphone permission was denied' : e.name === 'NoVoice' ? e.message : e.message || 'Could not start the microphone');
 
@@ -187,6 +224,9 @@ function wireMic(button, textarea, getLang = () => state.lang) {
   const label = button.querySelector('.mic-label');
   const idle = label.textContent;
   const isStage = button.id === 'mic';
+  // Seconds of voice behind the text in this box, for the speaking coach.
+  textarea.voiceSecs = 0;
+  textarea.addEventListener('input', () => { if (!textarea.value.trim()) textarea.voiceSecs = 0; });
   const setOn = (on) => {
     button.classList.toggle('on', on);
     button.setAttribute('aria-pressed', String(on));
@@ -200,9 +240,11 @@ function wireMic(button, textarea, getLang = () => state.lang) {
       setOn(true);
       if (isStage) waveMode(session.engine === 'gnani' ? 'live' : 'sim');
       const p = session.done;
+      const sess = session;
       p.finally(() => { setOn(false); session = null; }).catch(() => {});
       const text = await p;
       if (text) {
+        textarea.voiceSecs = (textarea.voiceSecs || 0) + sess.seconds();
         textarea.value = (textarea.value ? textarea.value.trimEnd() + ' ' : '') + text;
         textarea.dispatchEvent(new Event('input'));
       }
@@ -279,18 +321,7 @@ function initSpeak() {
   $('#sample').addEventListener('click', () => { ta.value = SAMPLE; ta.dispatchEvent(new Event('input')); });
   wireMic($('#mic'), ta);
 
-  $('#build').addEventListener('click', (e) => busy(e.target, async () => {
-    try {
-      const r = await api('/api/profile', { transcript: ta.value }, 'build profile');
-      state.profile = r.profile;
-      state.progress.skills.push({ at: Date.now(), count: fullProfile().skills.length });
-      state.progress.skills = state.progress.skills.slice(-100);
-      save();
-      const red = Object.entries(r.redacted || {}).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ');
-      if (red) toast(`Removed ${red} before calling the AI`);
-      show('profile');
-    } catch (err) { toast(err.message); }
-  }));
+  $('#build').addEventListener('click', (e) => busy(e.currentTarget, buildProfile));
 
   $('#gh').value = state.github?.user || '';
   $('#gh-go').addEventListener('click', (e) => busy(e.target, async () => {
@@ -304,6 +335,18 @@ function initSpeak() {
     } catch (err) { toast(err.message); }
   }));
   renderGithubNote();
+}
+async function buildProfile() {
+  try {
+    const r = await api('/api/profile', { transcript: $('#transcript').value }, 'build profile');
+    state.profile = r.profile;
+    state.progress.skills.push({ at: Date.now(), count: fullProfile().skills.length });
+    state.progress.skills = state.progress.skills.slice(-100);
+    save();
+    const red = Object.entries(r.redacted || {}).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ');
+    if (red) toast(`Removed ${red} before calling the AI`);
+    show('profile');
+  } catch (err) { toast(err.message); }
 }
 function renderGithubNote() {
   const g = state.github;
@@ -389,12 +432,14 @@ function renderProgress() {
   $('#progress').replaceChildren(
     tile('Interview score (average of last 5)', avg5, 10, (v) => String(v), 'Answer', 'Answer a few interview questions to start your line.', 'interview'),
     tile('GD score', pr.gds.map((p) => ({ at: p.at, v: p.score })), 10, (v) => String(v), 'GD', 'Your first group discussion will show here.', 'gd'),
+    tile('Aptitude test', pr.apt.map((p) => ({ at: p.at, v: p.score })), 100, (v) => `${v}%`, 'Test', 'Take a timed aptitude test to start your line.', 'aptitude'),
     tile('Job fit', pr.fits.map((p) => ({ at: p.at, v: p.score })), 100, (v) => `${v}%`, 'Job check', 'Check your fit for a job to track it.', 'fit'),
     tile('Skills with evidence', pr.skills.map((p) => ({ at: p.at, v: p.count })), Math.max(10, ...pr.skills.map((p) => p.count)), (v) => String(v), 'Profile update', 'Rebuild your profile after you learn something new.', null),
   );
   const rows = [
     ...pr.scores.map((p) => [p.at, 'Interview answer', `${p.score}/10 at level ${p.difficulty}`]),
     ...pr.gds.map((p) => [p.at, 'Group discussion', `${p.score}/10`]),
+    ...pr.apt.map((p) => [p.at, 'Aptitude test', `${p.score}%`]),
     ...pr.fits.map((p) => [p.at, `Job fit${p.role ? `: ${p.role}` : ''}`, `${p.score}%`]),
     ...pr.skills.map((p) => [p.at, 'Profile', `${p.count} skills`]),
   ].sort((a, b) => b[0] - a[0]).slice(0, 60);
@@ -453,10 +498,7 @@ function renderFit() {
   const f = state.fit;
   $('#fit-out').hidden = !f;
   if (!f) return;
-  const sc = $('#fit-score');
-  sc.querySelector('span').textContent = `${f.score}%`;
-  sc.className = `score ${f.score >= 70 ? 'good' : f.score >= 40 ? 'mid' : 'low'}`;
-  sc.style.setProperty('--p', f.score);
+  setScore($('#fit-score'), f.score, f.score, (v) => `${v}%`);
   $('#fit-verdict').textContent = f.verdict;
   const chips = (list, cls) => (list.length ? list.map((s) => h('span', { class: `chip ${cls}` }, s)) : [h('span', { class: 'muted' }, 'none')]);
   $('#fit-matched').replaceChildren(...chips(f.matched, 'ok'));
@@ -511,8 +553,10 @@ async function handsFreeCycle() {
   mic.classList.add('on'); label.textContent = 'Listening… tap when done';
   const tick = setInterval(() => { left--; paint(); }, 1000);
   let text = '';
+  const session = hf;
   try { text = await hf.done; } catch (e) { toast(e.message); }
   finally { clearInterval(tick); timer.hidden = true; mic.classList.remove('on'); label.textContent = 'Answer by voice'; hf = null; }
+  $('#iv-answer').voiceSecs = session.seconds();
   if (!still()) return;
   if (text.split(/\s+/).filter(Boolean).length < 3) return toast('I did not catch that. Tap "Answer by voice" or type, then submit.');
   $('#iv-answer').value = text;
@@ -555,6 +599,7 @@ function initInterview() {
 async function turn(answer) {
   if (!state.profile) return toast('Build your profile first');
   const iv = state.interview;
+  const coach = answer ? speechStats(answer, $('#iv-answer').voiceSecs || 0) : null;
   try {
     const r = await api('/api/interview/turn', {
       profile: fullProfile(),
@@ -567,14 +612,16 @@ async function turn(answer) {
     }, answer ? 'grade + next question' : 'first question');
     if (answer && r.grade) {
       const at = Date.now();
-      iv.history.push({ q: iv.current.text, a: answer, score: r.grade.score, difficulty: iv.difficulty, feedback: r.grade.feedback, lang: ivLang(), at });
+      iv.history.push({ q: iv.current.text, a: answer, score: r.grade.score, difficulty: iv.difficulty, feedback: r.grade.feedback, lang: ivLang(), at,
+        coach: { words: coach.words, wpm: coach.wpm, fillers: coach.fillerCount } });
       state.progress.scores.push({ at, score: r.grade.score, difficulty: iv.difficulty });
       state.progress.scores = state.progress.scores.slice(-200);
-      showGrade(r.grade, r.difficulty - iv.difficulty);
+      showGrade(r.grade, r.difficulty - iv.difficulty, coach);
     }
     iv.difficulty = r.difficulty;
     iv.current = r.question;
     $('#iv-answer').value = '';
+    $('#iv-answer').voiceSecs = 0;
     save();
     renderInterview();
     if (r.question.lang && r.question.lang !== ivLang()) toast('AI is offline, so this question is in English');
@@ -582,15 +629,31 @@ async function turn(answer) {
     else if (!saveData()) speak(r.question.text, r.question.lang || ivLang());
   } catch (err) { toast(err.message); }
 }
-function showGrade(g, delta) {
+function showGrade(g, delta, coach) {
   const box = $('#iv-grade');
   box.hidden = false;
+  const strong = h('strong', {}, '0/10');
   box.replaceChildren(...[
-    h('div', { class: 'grade-top' }, h('strong', {}, `${g.score}/10`), h('span', {}, delta > 0 ? 'Next one: harder' : delta < 0 ? 'Next one: easier' : 'Next one: same level')),
+    h('div', { class: 'grade-top' }, strong, h('span', {}, delta > 0 ? 'Next one: harder' : delta < 0 ? 'Next one: easier' : 'Next one: same level')),
     h('p', {}, g.feedback),
     g.strengths.length ? h('p', { class: 'ok' }, 'Strong: ', g.strengths.join(' · ')) : null,
     g.improve.length ? h('ul', {}, g.improve.map((x) => h('li', {}, x))) : null,
+    coach ? coachBlock(coach) : null,
   ].filter(Boolean));
+  box.classList.remove('arrive'); void box.offsetWidth; box.classList.add('arrive');
+  countUp(strong, g.score, (v) => `${v}/10`, 700);
+}
+const PACE = { slow: 'a bit slow', fast: 'a bit fast', good: 'comfortable' };
+function coachBlock(c) {
+  const stat = (k, v, note, tone) => h('div', { class: `cstat ${tone || ''}` }, h('small', {}, k), h('b', {}, v), note ? h('span', {}, note) : null);
+  return h('div', { class: 'coach' },
+    h('p', { class: 'coach-k' }, 'Speaking coach'),
+    h('div', { class: 'cstats' },
+      c.wpm != null ? stat('Pace', `${c.wpm} wpm`, PACE[c.pace], c.pace === 'good' ? 'ok' : 'warn') : stat('Pace', 'typed', 'answer by voice to measure'),
+      stat('Fillers', String(c.fillerCount), c.fillers.slice(0, 3).map((x) => `${x.word} ×${x.n}`).join(', ') || 'none caught', c.fillerCount >= 3 ? 'warn' : 'ok'),
+      stat('Length', `${c.words} words`, c.seconds ? `${c.seconds} s` : c.length === 'good' ? 'about right' : c.length, c.length === 'good' ? 'ok' : 'warn')),
+    h('ul', { class: 'coach-tips' }, c.tips.map((t) => h('li', {}, t))),
+    h('p', { class: 'hint' }, 'Counted from the transcript. Speech-to-text can drop some fillers, so the real number may be higher.'));
 }
 function renderInterview() {
   const iv = state.interview;
@@ -639,6 +702,7 @@ function renderSeats(speaking) {
   $('#gd-seats').replaceChildren(...[...gdSetup.personas, you].map((p) =>
     h('li', { class: `seat${p.id === speaking ? ' speaking' : ''}${p.id === 'you' ? ' me' : ''}` },
       h('span', { class: 'avatar', 'aria-hidden': 'true' }, p.name[0]),
+      p.id === speaking ? h('span', { class: 'eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')) : null,
       h('span', { class: 'seat-name' }, p.name),
       h('small', {}, p.id === speaking ? 'speaking' : GD_STANCE[p.stance] || ''))));
 }
@@ -791,10 +855,7 @@ function renderGDResult(g) {
   const r = g.score;
   $('#gd-setup').hidden = true;
   $('#gd-result').hidden = false;
-  const sc = $('#gd-score');
-  sc.querySelector('span').textContent = String(r.overall);
-  sc.className = `score ${r.overall >= 7 ? 'good' : r.overall >= 4 ? 'mid' : 'low'}`;
-  sc.style.setProperty('--p', Math.round(r.overall * 10));
+  setScore($('#gd-score'), r.overall, Math.round(r.overall * 10));
   $('#gd-verdict').textContent = r.verdict;
   const m = r.metrics;
   $('#gd-stats').textContent = `You spoke ${m.turns} time${m.turns === 1 ? '' : 's'}, ${m.share}% of all talk (a fair share in a group of four is about 25%).${m.opened ? ' You opened the discussion.' : ''}`;
@@ -976,6 +1037,294 @@ function initExport() {
   });
 }
 
+// ------------------------------------------------------------------- home --
+const SECTION_NAMES = { quant: 'Quantitative', logical: 'Logical reasoning', verbal: 'Verbal ability' };
+let daily = null; // today's question from the server
+
+function initHome() {
+  $('#home-sample').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    $('#transcript').value = SAMPLE;
+    state.transcript = SAMPLE;
+    await buildProfile();
+  }));
+  $('#home-next').addEventListener('click', (e) => show(e.currentTarget.dataset.to));
+  $('#track').addEventListener('change', (e) => {
+    if (!e.target.matches('input[type=checkbox]') || !state.track) return;
+    state.track.done[e.target.value] = e.target.checked;
+    save();
+    renderTrack();
+  });
+  loadDaily();
+  renderHome();
+}
+
+function nextStep() {
+  const pr = state.progress;
+  if (!state.fit) return ['See how you match a real job, and get a free plan for what is missing.', 'Check a job', 'fit'];
+  if (!pr.apt.length) return ['Most drives open with an aptitude test. Try a timed one: 10 questions, 10 minutes.', 'Take the aptitude test', 'aptitude'];
+  if (!state.interview.history.length) return ['Practise the interview. Questions come from your own projects.', 'Start an interview', 'interview'];
+  if (!pr.gds.length) return ['Try a group discussion with three AI candidates. Speak first for initiative marks.', 'Start a GD', 'gd'];
+  return ['Keep your streak going with today’s question, then sharpen your weakest round.', 'Take another aptitude test', 'aptitude'];
+}
+
+function renderHome() {
+  const p = fullProfile();
+  $('#home-new').hidden = Boolean(p);
+  $('#home-back').hidden = !p;
+  if (p) {
+    $('#home-name').textContent = (p.name || '').trim().split(/\s+/)[0] || 'friend';
+    const [text, label, to] = nextStep();
+    $('#home-next-text').textContent = text;
+    const b = $('#home-next');
+    b.dataset.to = to;
+    b.replaceChildren(label, ' ', s('svg', { class: 'ic', 'aria-hidden': 'true' }, s('use', { href: '#i-arrow' })));
+  }
+  renderStreak();
+  renderTrack();
+  renderTools();
+}
+
+// ---- today's question
+async function loadDaily() {
+  try { daily = await api(`/api/daily?day=${dayKey()}`); } catch { daily = null; }
+  renderDaily();
+}
+function renderDaily() {
+  const box = $('#daily');
+  const today = dayKey();
+  const done = state.daily[today];
+  const head = (tag) => h('div', { class: 'daily-top' }, h('h2', { class: 'h3' }, 'Today’s question'), tag ? h('span', { class: 'tag' }, tag) : null);
+  if (!daily?.question) {
+    box.replaceChildren(head(), h('p', { class: 'muted' }, 'Today’s question needs a connection. Your streak is saved in this browser.'));
+    return;
+  }
+  const q = daily.question;
+  const opts = h('div', { class: 'apt-opts', role: 'group', 'aria-label': 'Options' }, q.options.map((o, i) => {
+    const cls = done ? (i === done.answer ? 'right' : i === done.choice ? 'wrong' : 'dim') : '';
+    return h('button', { class: `opt ${cls}`, disabled: Boolean(done), onclick: () => answerDaily(q, i) },
+      h('span', { class: 'opt-k' }, 'ABCD'[i]), h('span', {}, o));
+  }));
+  box.replaceChildren(head(SECTION_NAMES[q.section]), h('p', { class: 'daily-q' }, q.q), opts,
+    done ? h('div', { class: 'daily-res arrive' },
+      h('p', { class: done.correct ? 'ok' : 'no' }, done.correct ? 'Correct.' : `Not quite. The answer is ${'ABCD'[done.answer]}.`),
+      h('p', {}, done.explain),
+      h('p', { class: 'hint' }, 'A new question every day. Come back tomorrow to keep your streak.')) : null);
+}
+async function answerDaily(q, choice) {
+  document.querySelectorAll('#daily .opt').forEach((b) => (b.disabled = true));
+  try {
+    const r = await api('/api/aptitude/grade', { answers: [{ id: q.id, choice }] });
+    const x = r.results[0];
+    state.daily[dayKey()] = { id: q.id, choice, answer: x.answer, correct: x.correct, explain: x.explain };
+    save();
+    renderDaily();
+    renderStreak(true);
+  } catch (e) {
+    toast(e.message);
+    renderDaily();
+  }
+}
+
+// ---- streak: any practice counts (daily question, aptitude test, interview answer, GD)
+function practiceDays() {
+  const days = { ...state.daily };
+  const pr = state.progress;
+  for (const p of [...pr.scores, ...pr.gds, ...pr.apt]) days[dayKey(new Date(p.at))] = true;
+  return days;
+}
+function renderStreak(pop = false) {
+  const days = practiceDays();
+  const today = dayKey();
+  const n = streakOf(days, today);
+  countUp($('#streak-n'), n, String, pop ? 600 : 0);
+  $('#streak-unit').textContent = n === 1 ? 'day' : 'days';
+  const fmt = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
+  const long = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+  $('#streak-week').replaceChildren(...lastWeek(today).map((k) => {
+    const [y, m, d] = k.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    const did = Boolean(days[k]);
+    const li = h('li', { class: `${did ? 'did' : ''}${k === today ? ' today' : ''}${pop && k === today && did ? ' pop' : ''}`, 'aria-label': `${long.format(date)}: ${did ? 'practised' : 'no practice'}` },
+      h('span', { class: 'mark' }), h('small', {}, fmt.format(date)));
+    return li;
+  }));
+  const best = bestStreak(days);
+  $('#streak-best').textContent = !n ? 'Answer today’s question to start a streak.'
+    : !days[today] ? 'Practise today to keep it going.'
+    : best > n ? `Your best is ${best} days.` : n > 1 ? 'Your best run yet.' : 'Day one. Come back tomorrow.';
+}
+
+// ---- placement track
+function renderTrack() {
+  const box = $('#track');
+  const t = state.track;
+  if (!t) {
+    const type = h('select', { id: 'track-type' }, Object.entries(TRACKS).map(([k, v]) => h('option', { value: k }, v.name)));
+    const date = h('input', { type: 'date', id: 'track-date', min: dayKey() });
+    box.replaceChildren(
+      h('h2', { class: 'h3' }, 'Plan for a placement drive'),
+      h('p', { class: 'hint' }, 'Pick the kind of company and the drive date. Saathi lays out the rounds and what to practise for each.'),
+      h('div', { class: 'track-form' },
+        h('label', { class: 'lang' }, 'Company type', type),
+        h('label', { class: 'lang' }, 'Drive date', date)),
+      h('div', { class: 'row' }, h('button', {
+        class: 'btn primary small',
+        onclick: () => { state.track = { type: type.value, date: date.value, done: {} }; save(); renderTrack(); },
+      }, 'Make my plan')));
+    return;
+  }
+  const tr = TRACKS[t.type] || TRACKS.service;
+  const d = daysUntil(t.date);
+  const when = d == null ? 'No date set' : d > 1 ? `${d} days to go` : d === 1 ? 'Tomorrow' : d === 0 ? 'Today. All the best!' : 'Drive date has passed';
+  const ready = tr.rounds.filter((r) => t.done[r.id]).length;
+  box.replaceChildren(
+    h('div', { class: 'track-top' },
+      h('div', {}, h('h2', { class: 'h3' }, tr.name), h('p', { class: 'hint' }, tr.blurb)),
+      h('span', { class: `countdown${d != null && d >= 0 && d <= 7 ? ' soon' : ''}` }, when)),
+    h('ol', { class: 'rounds' }, tr.rounds.map((r) => h('li', {},
+      h('label', { class: 'round-top' },
+        h('input', { type: 'checkbox', value: r.id, checked: Boolean(t.done[r.id]) }),
+        h('b', {}, r.round)),
+      h('p', {}, r.tests),
+      r.tool ? h('button', { class: 'btn small', onclick: () => show(r.tool) }, 'Practise this') : h('p', { class: 'muted' }, 'Practise this outside Saathi for now.')))),
+    h('div', { class: 'track-foot' },
+      h('span', { class: 'plan-progress' }, `${ready} of ${tr.rounds.length} rounds ready`),
+      h('button', { class: 'btn quiet small', onclick: () => { state.track = null; save(); renderTrack(); } }, 'Change')));
+}
+
+// ---- practise a round
+function renderTools() {
+  const pr = state.progress;
+  const avg = (a) => (a.length ? Math.round((a.slice(-5).reduce((n, x) => n + x.score, 0) / Math.min(5, a.length)) * 10) / 10 : null);
+  const tools = [
+    ['aptitude', 'Aptitude test', 'Quant, logical and verbal, against the clock.', pr.apt.length ? `Last: ${pr.apt.at(-1).score}%` : 'Not tried yet'],
+    ['gd', 'Group discussion', 'Three AI candidates, scored like a GD panel.', pr.gds.length ? `Last: ${pr.gds.at(-1).score}/10` : 'Not tried yet'],
+    ['interview', 'Interview', 'Adapts to your answers, in your language.', pr.scores.length ? `Recent average: ${avg(pr.scores)}/10` : 'Not tried yet'],
+    ['fit', 'Job fit', 'Your match for a real job description.', pr.fits.length ? `Last: ${pr.fits.at(-1).score}%` : 'Not tried yet'],
+  ];
+  $('#tools').replaceChildren(...tools.map(([to, name, desc, stat]) =>
+    h('li', {}, h('button', { class: 'tool', onclick: () => show(to) },
+      h('b', {}, name), h('span', {}, desc), h('small', { class: stat === 'Not tried yet' ? '' : 'has' }, stat)))));
+}
+
+// --------------------------------------------------------------- aptitude --
+let apt = { on: false };
+function initAptitude() {
+  $('#apt-start').addEventListener('click', (e) => busy(e.currentTarget, startApt));
+  $('#apt-prev').addEventListener('click', () => moveApt(-1));
+  $('#apt-next').addEventListener('click', () => (apt.i === apt.qs.length - 1 ? finishApt(false) : moveApt(1)));
+  $('#apt-finish').addEventListener('click', () => finishApt(false));
+  $('#apt-again').addEventListener('click', () => { $('#apt-result').hidden = true; $('#apt-setup').hidden = false; });
+  // Keys 1-4 or A-D pick an option, arrows move between questions.
+  addEventListener('keydown', (e) => {
+    if (!apt.on || currentView !== 'aptitude' || e.target.matches('input, textarea, select')) return;
+    const k = e.key.toLowerCase();
+    const idx = '1234'.indexOf(k) >= 0 ? '1234'.indexOf(k) : 'abcd'.indexOf(k);
+    if (idx >= 0 && idx < apt.qs[apt.i].options.length) { pickApt(idx); e.preventDefault(); }
+    else if (e.key === 'ArrowRight' && apt.i < apt.qs.length - 1) moveApt(1);
+    else if (e.key === 'ArrowLeft' && apt.i > 0) moveApt(-1);
+  });
+  if (state.apt) renderAptResult(state.apt, false);
+}
+async function startApt() {
+  const section = document.querySelector('input[name=apt-sec]:checked').value;
+  const n = Number($('#apt-n').value);
+  let test;
+  try { test = await api(`/api/aptitude/test?section=${section}&n=${n}`); } catch (e) { return toast(e.message); }
+  const count = test.questions.length;
+  apt = { on: true, section, qs: test.questions, i: 0, choice: new Array(count).fill(-1), ms: new Array(count).fill(0), shownAt: Date.now(), started: Date.now(), ends: Date.now() + count * 60_000 };
+  $('#apt-setup').hidden = true;
+  $('#apt-result').hidden = true;
+  $('#apt-live').hidden = false;
+  clearInterval(apt.clock);
+  apt.clock = setInterval(paintAptClock, 1000);
+  paintAptClock();
+  renderAptQ(0);
+}
+function paintAptClock() {
+  if (!apt.on) return;
+  const left = Math.max(0, Math.round((apt.ends - Date.now()) / 1000));
+  const el = $('#apt-clock');
+  el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  el.parentElement.classList.toggle('low', left <= 60);
+  if (!left) finishApt(true);
+}
+function renderAptQ(dir) {
+  const q = apt.qs[apt.i];
+  const total = apt.qs.length;
+  $('#apt-count').textContent = `Question ${apt.i + 1} of ${total}`;
+  $('#apt-dots').replaceChildren(...apt.qs.map((_, i) => h('li', { class: `${apt.choice[i] >= 0 ? 'done' : ''}${i === apt.i ? ' now' : ''}` })));
+  $('#apt-sec').textContent = SECTION_NAMES[q.section];
+  $('#apt-text').textContent = q.q;
+  $('#apt-opts').replaceChildren(...q.options.map((o, i) => h('button', {
+    class: `opt${apt.choice[apt.i] === i ? ' picked' : ''}`, role: 'radio', 'aria-checked': String(apt.choice[apt.i] === i), onclick: () => pickApt(i),
+  }, h('span', { class: 'opt-k' }, 'ABCD'[i]), h('span', {}, o))));
+  $('#apt-prev').disabled = apt.i === 0;
+  const last = apt.i === total - 1;
+  $('#apt-next').firstChild.textContent = last ? 'Finish and score ' : 'Next ';
+  $('#apt-finish').hidden = last;
+  const card = document.querySelector('.apt-q');
+  if (dir) { card.dataset.dir = dir > 0 ? 'next' : 'prev'; card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap'); }
+}
+function pickApt(i) {
+  apt.choice[apt.i] = i;
+  document.querySelectorAll('#apt-opts .opt').forEach((b, j) => { b.classList.toggle('picked', j === i); b.setAttribute('aria-checked', String(j === i)); });
+  $('#apt-dots').children[apt.i].classList.add('done');
+}
+function moveApt(step) {
+  apt.ms[apt.i] += Date.now() - apt.shownAt;
+  apt.shownAt = Date.now();
+  apt.i = Math.min(apt.qs.length - 1, Math.max(0, apt.i + step));
+  renderAptQ(step);
+}
+async function finishApt(timeUp) {
+  if (!apt.on) return;
+  const skipped = apt.choice.filter((c) => c < 0).length;
+  if (!timeUp && skipped && !confirm(`${skipped} question${skipped > 1 ? 's are' : ' is'} unanswered. Finish anyway?`)) return;
+  apt.on = false;
+  clearInterval(apt.clock);
+  apt.ms[apt.i] += Date.now() - apt.shownAt;
+  if (timeUp) toast('Time is up. Here is how you did.');
+  try {
+    const r = await api('/api/aptitude/grade', { answers: apt.qs.map((q, i) => ({ id: q.id, choice: apt.choice[i], ms: apt.ms[i] })) });
+    const at = Date.now();
+    state.apt = { at, section: apt.section, seconds: Math.round((at - apt.started) / 1000), result: r };
+    state.progress.apt.push({ at, score: r.percent });
+    state.progress.apt = state.progress.apt.slice(-100);
+    save();
+    renderAptResult(state.apt, true);
+  } catch (e) {
+    toast(e.message);
+    apt.on = true; // let them try scoring again
+  }
+}
+function renderAptResult(a, animate) {
+  const r = a.result;
+  $('#apt-live').hidden = true;
+  $('#apt-setup').hidden = true;
+  $('#apt-result').hidden = false;
+  const sc = $('#apt-score');
+  if (animate) setScore(sc, r.right, r.percent, (v) => `${v}/${r.total}`);
+  else { sc.className = `score ${r.percent >= 70 ? 'good' : r.percent >= 40 ? 'mid' : 'low'}`; sc.style.setProperty('--p', r.percent); sc.querySelector('span').textContent = `${r.right}/${r.total}`; }
+  $('#apt-verdict').textContent = r.percent >= 80 ? 'Placement-ready on this set.'
+    : r.percent >= 60 ? 'Close. A little more practice on your weakest section.'
+    : r.percent >= 40 ? 'Getting there. Read the working below, then try again.'
+    : 'Take one section at a time and learn the shortcuts below.';
+  const answered = r.results.filter((x) => x.choice >= 0).length;
+  const avg = answered ? Math.round(r.results.reduce((n, x) => n + x.ms, 0) / r.results.length / 1000) : 0;
+  $('#apt-stats').textContent = `Answered ${answered} of ${r.total} in ${Math.floor(a.seconds / 60)}:${String(a.seconds % 60).padStart(2, '0')}. About ${avg} s per question; placement tests allow about 60.`;
+  $('#apt-parts').replaceChildren(...Object.values(r.bySection).map((p) => {
+    const fill = h('i');
+    fill.style.setProperty('--w', `${Math.round((p.right / p.total) * 100)}%`);
+    return h('li', {}, h('span', {}, p.label), h('span', { class: 'bar', role: 'img', 'aria-label': `${p.right} of ${p.total} right` }, fill), h('b', {}, `${p.right}/${p.total}`));
+  }));
+  $('#apt-review').replaceChildren(...r.results.map((x, i) => h('li', { class: x.correct ? 'right' : x.choice < 0 ? 'skip' : 'wrong' },
+    h('div', { class: 'grade-top' }, h('small', {}, `${i + 1} · ${SECTION_NAMES[x.section]}`), h('span', { class: 'rv-mark' }, x.correct ? 'Correct' : x.choice < 0 ? 'Skipped' : 'Wrong')),
+    h('p', { class: 'rv-q' }, x.q),
+    h('p', { class: 'rv-a' }, x.correct ? `Your answer: ${x.options[x.answer]}` : [x.choice >= 0 ? `You chose ${x.options[x.choice]}. ` : '', h('b', {}, `Answer: ${x.options[x.answer]}`)]),
+    h('p', { class: 'rv-why' }, x.explain))));
+}
+
 // ------------------------------------------------------------- chrome ------
 function renderCalls() {
   $('#calls-count').textContent = state.calls.length;
@@ -1016,6 +1365,6 @@ async function init() {
   $('#voice-hint').textContent = status.voice.stt
     ? 'Voice by Gnani Prisma: Indian languages, auto-detected.'
     : SR ? 'Using your browser’s speech engine (add a Gnani key on the server for Indic voice).' : 'Type your intro below. Voice needs Chrome/Edge or a Gnani key.';
-  initSpeak(); initFit(); initInterview(); initGD(); initTeam(); initExport(); renderCalls(); renderNav(currentView);
+  initSpeak(); initFit(); initAptitude(); initInterview(); initGD(); initTeam(); initExport(); initHome(); renderCalls(); renderNav(currentView);
 }
 init();

@@ -13,6 +13,7 @@ import { buildProfile, jobFit, interviewTurn } from './lib/career.js';
 import { matchTeam } from './lib/team.js';
 import { githubEvidence } from './lib/github.js';
 import { TOPICS, publicPersonas, gdTurn, gdScore } from './lib/gd.js';
+import { makeTest, gradeTest, dailyQuestion } from './lib/aptitude.js';
 import { adaptionConfigured, adaptionRunAllowed, uploadInterviewDataset, runAdaptation, datasetStatus } from './lib/adaption.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +50,10 @@ function sponsorStatus() {
 
 // [method path] -> { handler, cost }  cost: 'cheap' | 'ai'
 const routes = new Map([
+  // Aptitude: a fixed, hand-checked bank, so these cost no AI credits.
+  ['GET /api/aptitude/test', { cost: 'cheap', handler: async (req, url) => makeTest(url.searchParams.get('section') || 'mixed', Number(url.searchParams.get('n')) || 10) }],
+  ['POST /api/aptitude/grade', { cost: 'cheap', handler: async (req) => gradeTest(await readJSON(req, 20_000)) }],
+  ['GET /api/daily', { cost: 'cheap', handler: async (req, url) => dailyQuestion(url.searchParams.get('day')) }],
   ['GET /api/status', { cost: 'cheap', handler: async () => ({ llm: llmProviders().map((p) => p.name), voice: gnaniConfigured(), adaption: adaptionConfigured(), adaptionRun: adaptionConfigured() && adaptionRunAllowed(), sponsors: sponsorStatus() }) }],
   ['POST /api/voice/stt', {
     cost: 'ai',

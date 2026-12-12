@@ -8,6 +8,8 @@ import { interviewRows, validDatasetId } from '../lib/adaption.js';
 import { gdMetrics, gdTurn, gdScore, TOPICS } from '../lib/gd.js';
 import { resourcesFor } from '../lib/resources.js';
 import { parseJSONReply } from '../lib/llm.js';
+import { BANK, makeTest, gradeTest, dailyQuestion } from '../lib/aptitude.js';
+import { speechStats, streakOf, bestStreak, daysUntil, TRACKS } from '../public/coach.js';
 import { languageRule, pickLang, jobFit } from '../lib/career.js';
 
 // Force offline mode for deterministic tests.
@@ -153,4 +155,64 @@ test('model replies: JSON with trailing junk, think blocks and braces in strings
   assert.equal(parseJSONReply(junk).turns[0].speaker, 'Ananya');
   assert.equal(parseJSONReply('<think>{"no":1}</think> Sure: {"ok":true}').ok, true);
   assert.equal(parseJSONReply('no json here'), null);
+});
+
+test('aptitude bank: every question is well formed, tests hide answers, grading is right', () => {
+  const ids = new Set();
+  for (const q of BANK) {
+    assert.ok(!ids.has(q.id), 'duplicate id ' + q.id); ids.add(q.id);
+    assert.ok(q.options.length >= 3 && q.answer >= 0 && q.answer < q.options.length, q.id);
+    assert.equal(new Set(q.options).size, q.options.length, 'duplicate option in ' + q.id);
+    assert.ok(q.explain.length > 10, q.id);
+  }
+  const mixed = makeTest('mixed', 9);
+  assert.equal(mixed.questions.length, 9);
+  assert.deepEqual(new Set(mixed.questions.map((q) => q.section)), new Set(['quant', 'logical', 'verbal']));
+  assert.ok(mixed.questions.every((q) => !('answer' in q) && !('explain' in q)));
+  assert.ok(makeTest('verbal', 5).questions.every((q) => q.section === 'verbal'));
+  const byId = new Map(BANK.map((q) => [q.id, q]));
+  const answers = mixed.questions.map((q, i) => ({ id: q.id, choice: i < 4 ? byId.get(q.id).answer : -1 }));
+  const r = gradeTest({ answers });
+  assert.equal(r.right, 4); assert.equal(r.total, 9); assert.equal(r.percent, 44);
+  assert.equal(Object.values(r.bySection).reduce((n, s) => n + s.total, 0), 9);
+  assert.throws(() => gradeTest({ answers: [{ id: 'nope', choice: 1 }] }));
+});
+
+test('aptitude answers check out arithmetically', () => {
+  const ans = (id) => { const q = BANK.find((x) => x.id === id); return q.options[q.answer]; };
+  assert.equal(ans('q1'), `${(150 / 15) * 3.6} km/h`);
+  assert.equal(ans('q4'), `${36 / 5} days`);
+  assert.equal(ans('q10'), `₹${(10000 * 1.1 * 1.1).toLocaleString('en-IN')}`);
+  assert.equal(new Date(2025, 11, 1).getDay(), 1); // 1 Dec 2025 was a Monday
+  assert.equal(ans('l6'), ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(2025, 11, 25).getDay()]);
+});
+
+test('daily question is stable for a day and changes the next day', () => {
+  assert.equal(dailyQuestion('2026-12-12').question.id, dailyQuestion('2026-12-12').question.id);
+  assert.notEqual(dailyQuestion('2026-12-12').question.id, dailyQuestion('2026-12-13').question.id);
+  assert.ok(!('answer' in dailyQuestion('2026-12-12').question));
+});
+
+test('speaking coach: pace, fillers (English and Hindi) and length', () => {
+  const text = 'Um so basically I built an app, like, for farmers. मतलब it sends alerts. ' + 'We tested it with real users in Cuttack. '.repeat(6);
+  const c = speechStats(text, 18);
+  assert.equal(c.wpm, Math.round((c.words / 18) * 60));
+  assert.equal(c.pace, 'fast');
+  const found = Object.fromEntries(c.fillers.map((f) => [f.word, f.n]));
+  assert.equal(found.um, 1); assert.equal(found.basically, 1); assert.equal(found.like, 1); assert.equal(found['मतलब'], 1);
+  assert.equal(speechStats('I like apples', 0).wpm, null);
+  assert.equal(speechStats('short answer here').length, 'short');
+  assert.equal(speechStats('unlikely umbrella').fillerCount, 0);
+});
+
+test('streaks count consecutive days and survive an unfinished today', () => {
+  const days = { '2026-12-09': 1, '2026-12-10': 1, '2026-12-11': 1 };
+  assert.equal(streakOf(days, '2026-12-11'), 3);
+  assert.equal(streakOf(days, '2026-12-12'), 3); // today not done yet
+  assert.equal(streakOf(days, '2026-12-13'), 0);
+  assert.equal(streakOf({ '2026-12-31': 1, '2027-01-01': 1 }, '2027-01-01'), 2);
+  assert.equal(bestStreak({ ...days, '2026-12-01': 1 }), 3);
+  assert.equal(daysUntil('2026-12-20', '2026-12-12'), 8);
+  assert.equal(daysUntil('bad', '2026-12-12'), null);
+  for (const t of Object.values(TRACKS)) assert.ok(t.rounds.length >= 3 && t.rounds.every((r) => r.round && r.tests));
 });

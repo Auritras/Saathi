@@ -2,9 +2,9 @@
 // connection still sees their saved profile, plan and progress.
 // Network first, cache as fallback: a new deploy is never hidden behind stale files.
 // API calls are never cached (they carry personal data and must be fresh).
-const CACHE = 'saathi-shell-v1';
+const CACHE = 'saathi-shell-v2';
 const SHELL = [
-  '/', '/app.css', '/app.js', '/recorder.js', '/graph.js', '/favicon.svg', '/manifest.webmanifest',
+  '/', '/app.css', '/app.js', '/recorder.js', '/graph.js', '/coach.js', '/favicon.svg', '/manifest.webmanifest',
   '/icon-192.png', '/fonts/BricolageGrotesque-latin.woff2', '/fonts/PublicSans-latin.woff2',
 ];
 

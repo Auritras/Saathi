@@ -20,6 +20,8 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5M6.5 10v9h11v-9"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3.5h5"/></symbol>
     <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3-11 5"/></symbol>
   </svg>
 
@@ -40,13 +42,15 @@
       <nav class="route card" aria-label="Steps">
         <p class="route-title">Your route</p>
         <ol>
-          <li><button data-view="speak" class="active"><span class="node">1</span>Speak</button></li>
+          <li><button data-view="home" class="active"><span class="node"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg></span>Home</button></li>
+          <li><button data-view="speak"><span class="node">1</span>Speak</button></li>
           <li><button data-view="profile"><span class="node">2</span>Profile</button></li>
           <li><button data-view="fit"><span class="node">3</span>Job fit</button></li>
-          <li><button data-view="interview"><span class="node">4</span>Interview</button></li>
-          <li><button data-view="gd"><span class="node">5</span>GD round</button></li>
-          <li><button data-view="team"><span class="node">6</span>Team up</button></li>
-          <li><button data-view="export"><span class="node">7</span>Share</button></li>
+          <li><button data-view="aptitude"><span class="node">4</span>Aptitude</button></li>
+          <li><button data-view="interview"><span class="node">5</span>Interview</button></li>
+          <li><button data-view="gd"><span class="node">6</span>GD round</button></li>
+          <li><button data-view="team"><span class="node">7</span>Team up</button></li>
+          <li><button data-view="export"><span class="node">8</span>Share</button></li>
         </ol>
       </nav>
       <section class="powered card" aria-label="Sponsor integrations">
@@ -56,8 +60,59 @@
     </aside>
 
     <main>
+      <!-- HOME: welcome for new students, dashboard for returning ones -->
+      <section id="view-home" class="view">
+        <div id="home-new">
+          <div class="welcome">
+            <div class="welcome-copy">
+              <h1 class="title">Placement prep that <mark>speaks your language</mark>.</h1>
+              <p class="lede">Talk to Saathi about yourself for two minutes. It builds your profile, checks you against real jobs,
+                and lets you practise every placement round: the aptitude test, the group discussion and the interview.
+                In 10 Indian languages, free.</p>
+              <div class="row">
+                <button class="btn primary big" data-goto="speak">Start speaking <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+                <button id="home-sample" class="btn ghost-dark">See it with a sample student</button>
+              </div>
+              <p class="fine">About 2 minutes. No sign-up: everything stays in this browser.</p>
+            </div>
+            <div class="voice-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <ol class="steps stagger">
+            <li><span class="step-n">1</span><div><b>Speak for two minutes</b><p>Your name, your course, what you have built. Saathi turns it into a profile and a skill graph.</p></div></li>
+            <li><span class="step-n">2</span><div><b>Check a real job</b><p>Paste a job description. See your match and a free week-by-week plan for what is missing.</p></div></li>
+            <li><span class="step-n">3</span><div><b>Practise the rounds</b><p>A timed aptitude test, a GD with three AI candidates, and an interview that adapts to you.</p></div></li>
+          </ol>
+        </div>
+
+        <div id="home-back" hidden>
+          <h1 class="title">Namaste, <mark id="home-name"></mark>.</h1>
+          <div class="next-up">
+            <p id="home-next-text"></p>
+            <button id="home-next" class="btn primary"></button>
+          </div>
+        </div>
+
+        <div class="dash">
+          <article id="daily" class="card pad daily" aria-live="polite"></article>
+          <div class="dash-side">
+            <article class="card pad streak">
+              <div class="streak-top">
+                <h2 class="h3">Practice streak</h2>
+                <p class="streak-n"><b id="streak-n">0</b> <span id="streak-unit">days</span></p>
+              </div>
+              <ol id="streak-week" class="week" aria-label="Last 7 days"></ol>
+              <p class="hint" id="streak-best"></p>
+            </article>
+            <article id="track" class="card pad track"></article>
+          </div>
+        </div>
+
+        <h2 class="h3 section-h">Practise a round</h2>
+        <ul id="tools" class="tools stagger"></ul>
+      </section>
+
       <!-- 1. SPEAK -->
-      <section id="view-speak" class="view">
+      <section id="view-speak" class="view" hidden>
         <h1 class="title">Tell Saathi <mark>who you are</mark>.</h1>
         <p class="lede">Talk the way you would to a senior over chai: your name, what you study, what you have built,
           what you want next. Hindi, English, Hinglish, Bengali, Telugu… all fine.</p>
@@ -186,7 +241,7 @@
                 <h2 class="h3">Your free learning plan</h2>
                 <span id="plan-progress" class="plan-progress"></span>
               </div>
-              <ol id="fit-gaps" class="gaps plan"></ol>
+              <ol id="fit-gaps" class="gaps plan stagger"></ol>
             </div>
           </div>
           <div class="card pad tailored">
@@ -200,6 +255,64 @@
               <button id="fit-copy" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy for ResumeFit</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- APTITUDE -->
+      <section id="view-aptitude" class="view" hidden>
+        <h1 class="title">The aptitude round, <mark>against the clock</mark>.</h1>
+        <p class="lede">Most campus drives open with an online test of quant, logical reasoning and verbal ability.
+          Practise with a timer, then see the working for every question.</p>
+        <div id="apt-setup" class="card pad">
+          <fieldset class="seg">
+            <legend class="field">Section</legend>
+            <label><input type="radio" name="apt-sec" value="mixed" checked><span>Mixed</span></label>
+            <label><input type="radio" name="apt-sec" value="quant"><span>Quantitative</span></label>
+            <label><input type="radio" name="apt-sec" value="logical"><span>Logical reasoning</span></label>
+            <label><input type="radio" name="apt-sec" value="verbal"><span>Verbal ability</span></label>
+          </fieldset>
+          <div class="gd-opts">
+            <label class="lang">Questions
+              <select id="apt-n"><option value="5">5 questions, 5 minutes</option><option value="10" selected>10 questions, 10 minutes</option><option value="15">15 questions, 15 minutes</option></select>
+            </label>
+          </div>
+          <div class="row"><button id="apt-start" class="btn primary">Start the test <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+          <p class="hint">One minute per question, like most placement tests. The questions and answers are written and checked by hand, so this works without AI.</p>
+        </div>
+
+        <div id="apt-live" hidden>
+          <div class="ink-panel apt-bar">
+            <span id="apt-count" class="apt-count"></span>
+            <ol id="apt-dots" class="apt-dots" aria-hidden="true"></ol>
+            <span class="apt-clock"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span id="apt-clock" role="timer">10:00</span></span>
+          </div>
+          <div class="card pad apt-q">
+            <span class="tag" id="apt-sec"></span>
+            <p id="apt-text" class="apt-text"></p>
+            <div id="apt-opts" class="apt-opts" role="radiogroup" aria-labelledby="apt-text"></div>
+            <div class="row">
+              <button id="apt-prev" class="btn">Back</button>
+              <button id="apt-next" class="btn primary">Next <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+              <button id="apt-finish" class="btn quiet">Finish and score</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="apt-result" hidden>
+          <div class="fit-top ink-panel">
+            <div class="score" id="apt-score"><span></span><small>correct</small></div>
+            <div class="fit-read">
+              <p class="verdict" id="apt-verdict"></p>
+              <p id="apt-stats" class="gd-stats"></p>
+            </div>
+          </div>
+          <div class="card pad">
+            <h2 class="h3">By section</h2>
+            <ul id="apt-parts" class="bars"></ul>
+          </div>
+          <h2 class="h3 section-h">Every question, with the working</h2>
+          <ol id="apt-review" class="review stagger"></ol>
+          <div class="row"><button id="apt-again" class="btn primary">Another test</button></div>
         </div>
       </section>
 
@@ -350,7 +463,7 @@
           <div class="row"><button id="team-go" class="btn primary">Find my team <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
         </div>
         <div id="team-out" hidden>
-          <ul id="matches" class="matches"></ul>
+          <ul id="matches" class="matches stagger"></ul>
           <div class="ink-panel charter">
             <div class="profile-head">
               <div><h2 class="h2" id="c-name"></h2><p id="c-pitch"></p></div>
