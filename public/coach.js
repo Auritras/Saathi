@@ -78,10 +78,10 @@ export const TRACKS = {
     blurb: 'Large IT services firms that hire hundreds from a campus.',
     rounds: [
       { id: 'apt', round: 'Online aptitude test', tests: 'Quant, logical reasoning and verbal ability, against the clock.', tool: 'aptitude' },
-      { id: 'code', round: 'Basic coding section', tests: 'One or two easy programming questions in some drives.', tool: null },
+      { id: 'code', round: 'Basic coding section', tests: 'One or two easy programming questions in some drives.', tool: 'coding' },
       { id: 'gd', round: 'Group discussion', tests: 'Used by some recruiters to shortlist before interviews.', tool: 'gd' },
       { id: 'tech', round: 'Technical interview', tests: 'Your projects, one language in depth, OOP, DBMS basics.', tool: 'interview' },
-      { id: 'hr', round: 'HR interview', tests: 'Communication, relocation and shift flexibility, why this company.', tool: 'interview' },
+      { id: 'hr', round: 'HR interview', tests: 'Communication, relocation and shift flexibility, why this company.', tool: 'hr' },
     ],
   },
   product: {
@@ -89,9 +89,9 @@ export const TRACKS = {
     blurb: 'Companies that build their own software products.',
     rounds: [
       { id: 'resume', round: 'Resume shortlist', tests: 'Projects with real results, matched to the role.', tool: 'fit' },
-      { id: 'oa', round: 'Online coding test', tests: 'Data structures and algorithms problems, usually timed.', tool: null },
+      { id: 'oa', round: 'Online coding test', tests: 'Data structures and algorithms problems, usually timed.', tool: 'coding' },
       { id: 'tech1', round: 'Technical interviews (often 2 to 3)', tests: 'Problem solving out loud, CS fundamentals, your projects.', tool: 'interview' },
-      { id: 'hm', round: 'Hiring manager and HR', tests: 'Ownership, teamwork stories, why you want this team.', tool: 'interview' },
+      { id: 'hm', round: 'Hiring manager and HR', tests: 'Ownership, teamwork stories, why you want this team.', tool: 'hr' },
     ],
   },
   startup: {
@@ -100,7 +100,7 @@ export const TRACKS = {
     rounds: [
       { id: 'proof', round: 'Profile and proof-of-work', tests: 'GitHub, live projects and portfolio links.', tool: 'export' },
       { id: 'task', round: 'Take-home or live build task', tests: 'Building something small, end to end, in a day or two.', tool: 'team' },
-      { id: 'founder', round: 'Founder conversation', tests: 'Why startups, how you learn fast, culture fit.', tool: 'interview' },
+      { id: 'founder', round: 'Founder conversation', tests: 'Why startups, how you learn fast, culture fit.', tool: 'hr' },
     ],
   },
   psu: {

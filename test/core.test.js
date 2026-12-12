@@ -222,3 +222,39 @@ test('provider replies: OpenAI and Gemini (via Prune) shapes both read, thinking
   assert.equal(replyText({ candidates: [{ content: { parts: [{ text: 'plan…', thought: true }, { text: '{"a":' }, { text: '2}' }] } }] }), '{"a":2}');
   assert.equal(replyText({}), null);
 });
+
+test('coding bank and offline grading reward the right idea, complexity and edge cases', async () => {
+  const { CODING, HR } = await import('../public/practice-bank.js');
+  const { offlineCoding } = await import('../lib/practice.js');
+  assert.equal(new Set(CODING.map((p) => p.id)).size, CODING.length);
+  for (const p of CODING) assert.ok(p.prompt && p.approach && p.time && p.ideas.length >= 2 && p.edge.length, p.id);
+  assert.equal(new Set(HR.map((q) => q.id)).size, HR.length);
+  const two = CODING.find((p) => p.id === 'two-sum');
+  const good = offlineCoding(two, 'I would keep a hash map of value to index, and for each number check if target minus the number is already in the map. That is O(n) time and O(n) space. Edge cases: negative numbers and duplicates.');
+  const weak = offlineCoding(two, 'I would loop over everything twice and check all the pairs until I find it.');
+  assert.ok(good.approach_ok && good.score >= 9, JSON.stringify(good));
+  assert.ok(!weak.approach_ok && weak.score <= 2, JSON.stringify(weak));
+});
+
+test('placement cell: hidden below 3 students, only numbers stored, members can leave', async () => {
+  const { joinCell, leaveCell, cellReport, cleanCode, _resetCells } = await import('../lib/cell.js');
+  _resetCells();
+  const m = (i) => `0000000000000000000000000000000${i}`;
+  const stats = (apt, quant) => ({ rounds: { aptitude: apt, interview: 60, gd: null, coding: 'x', hr: 999 }, sections: { quant, logical: 50, verbal: 70 }, streak: 2, active7: 1, name: 'Asha' });
+  joinCell({ code: 'nitr cse 2027', member: m(1), stats: stats(40, 30) });
+  joinCell({ code: 'NITR-CSE-2027', member: m(2), stats: stats(60, 50) });
+  assert.deepEqual(Object.keys(cellReport('NITR-CSE-2027')).sort(), ['code', 'minGroup', 'ready', 'students']);
+  joinCell({ code: 'NITR-CSE-2027', member: m(3), stats: stats(80, 40) });
+  joinCell({ code: 'NITR-CSE-2027', member: m(3), stats: stats(80, 40) }); // re-sync, not a new student
+  const r = cellReport('NITR-CSE-2027');
+  assert.equal(r.ready, true); assert.equal(r.students, 3);
+  assert.equal(r.rounds.aptitude.avg, 60);
+  assert.equal(r.rounds.hr.avg, 100);        // clamped to 100
+  assert.equal(r.rounds.coding.tried, 0);    // non-numbers dropped
+  assert.equal(r.weakestSection, 'quant');
+  assert.ok(!JSON.stringify(r).includes('Asha'));
+  leaveCell({ code: 'NITR-CSE-2027', member: m(3) });
+  assert.equal(cellReport('NITR-CSE-2027').ready, false);
+  assert.throws(() => cleanCode('x'));
+  assert.throws(() => cleanCode('<script>'));
+});

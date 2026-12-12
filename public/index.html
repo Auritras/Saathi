@@ -22,6 +22,7 @@
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5M6.5 10v9h11v-9"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3.5h5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/></symbol>
     <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3-11 5"/></symbol>
   </svg>
 
@@ -39,18 +40,27 @@
 
   <div class="shell">
     <aside class="rail">
-      <nav class="route card" aria-label="Steps">
+      <nav class="route card" aria-label="Pages">
         <p class="route-title">Your route</p>
         <ol>
           <li><button data-view="home" class="active"><span class="node"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg></span>Home</button></li>
           <li><button data-view="speak"><span class="node">1</span>Speak</button></li>
           <li><button data-view="profile"><span class="node">2</span>Profile</button></li>
           <li><button data-view="fit"><span class="node">3</span>Job fit</button></li>
-          <li><button data-view="aptitude"><span class="node">4</span>Aptitude</button></li>
-          <li><button data-view="interview"><span class="node">5</span>Interview</button></li>
-          <li><button data-view="gd"><span class="node">6</span>GD round</button></li>
-          <li><button data-view="team"><span class="node">7</span>Team up</button></li>
-          <li><button data-view="export"><span class="node">8</span>Share</button></li>
+        </ol>
+        <p class="route-title">Practise</p>
+        <ol class="practise">
+          <li><button data-view="mock"><span class="node dot"></span>Mock day</button></li>
+          <li><button data-view="aptitude"><span class="node dot"></span>Aptitude</button></li>
+          <li><button data-view="coding"><span class="node dot"></span>Coding</button></li>
+          <li><button data-view="interview"><span class="node dot"></span>Interview</button></li>
+          <li><button data-view="hr"><span class="node dot"></span>HR round</button></li>
+          <li><button data-view="gd"><span class="node dot"></span>GD round</button></li>
+        </ol>
+        <p class="route-title">Together</p>
+        <ol class="practise">
+          <li><button data-view="team"><span class="node dot"></span>Team up</button></li>
+          <li><button data-view="export"><span class="node dot"></span>Share</button></li>
         </ol>
       </nav>
       <section class="powered card" aria-label="Sponsor integrations">
@@ -60,6 +70,15 @@
     </aside>
 
     <main>
+      <div id="mock-bar" class="mock-bar" hidden>
+        <div class="mock-where"><small>Mock placement day</small><b id="mock-step"></b></div>
+        <ol id="mock-dots" class="mock-dots" aria-hidden="true"></ol>
+        <div class="mock-acts">
+          <button id="mock-next" class="btn primary small" hidden>Next round <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button id="mock-skip" class="btn small ghost-dark">Skip round</button>
+          <button id="mock-stop" class="btn small quiet">End</button>
+        </div>
+      </div>
       <!-- HOME: welcome for new students, dashboard for returning ones -->
       <section id="view-home" class="view">
         <div id="home-new">
@@ -102,6 +121,7 @@
               </div>
               <ol id="streak-week" class="week" aria-label="Last 7 days"></ol>
               <p class="hint" id="streak-best"></p>
+              <button id="streak-share" class="btn small" hidden><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Share my streak</button>
             </article>
             <article id="track" class="card pad track"></article>
           </div>
@@ -258,6 +278,36 @@
         </div>
       </section>
 
+      <!-- MOCK DAY -->
+      <section id="view-mock" class="view" hidden>
+        <div id="mock-intro">
+          <h1 class="title">A placement day, <mark>start to finish</mark>.</h1>
+          <p class="lede">Every round a campus drive puts you through, back to back, then one report card. About 25 minutes.
+            Find a quiet spot: you will speak in most rounds.</p>
+          <ol id="mock-plan" class="mock-plan stagger"></ol>
+          <label class="check"><input type="checkbox" id="mock-gd" checked><span><b>Include a 3-minute group discussion</b> (not every recruiter runs one)</span></label>
+          <div class="row"><button id="mock-start" class="btn primary big">Start the mock day <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+        </div>
+        <div id="mock-report" hidden>
+          <div class="fit-top ink-panel">
+            <div class="score" id="mock-score"><span></span><small>overall</small></div>
+            <div class="fit-read">
+              <p class="verdict" id="mock-verdict"></p>
+              <p id="mock-sub" class="gd-stats"></p>
+            </div>
+          </div>
+          <div class="card pad">
+            <h2 class="h3">Round by round</h2>
+            <ul id="mock-parts" class="bars"></ul>
+            <p class="hint" id="mock-note"></p>
+          </div>
+          <div class="row">
+            <button id="mock-share" class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Share my result</button>
+            <button id="mock-again" class="btn">Run another mock day</button>
+          </div>
+        </div>
+      </section>
+
       <!-- APTITUDE -->
       <section id="view-aptitude" class="view" hidden>
         <h1 class="title">The aptitude round, <mark>against the clock</mark>.</h1>
@@ -277,7 +327,7 @@
             </label>
           </div>
           <div class="row"><button id="apt-start" class="btn primary">Start the test <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
-          <p class="hint">One minute per question, like most placement tests. The questions and answers are written and checked by hand, so this works without AI.</p>
+          <p class="hint">One minute per question, like most placement tests. The questions are written and checked by hand, and the test works offline.</p>
         </div>
 
         <div id="apt-live" hidden>
@@ -312,8 +362,33 @@
           </div>
           <h2 class="h3 section-h">Every question, with the working</h2>
           <ol id="apt-review" class="review stagger"></ol>
-          <div class="row"><button id="apt-again" class="btn primary">Another test</button></div>
+          <div class="row"><button id="apt-again" class="btn primary">Another test</button><button id="apt-share" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Share result</button></div>
         </div>
+      </section>
+
+      <!-- CODING -->
+      <section id="view-coding" class="view" hidden>
+        <h1 class="title">The coding round, <mark>out loud</mark>.</h1>
+        <p class="lede">Interviewers care how you think. Explain your approach the way you would at a whiteboard:
+          the idea, the steps, the time and space cost, and the edge cases. In any language. No code needed.</p>
+        <div class="card pad code-pick">
+          <label class="field" for="code-prob">Problem</label>
+          <div class="row tight"><select id="code-prob"></select><button id="code-rand" class="btn">Random</button></div>
+        </div>
+        <div class="ink-panel question">
+          <div class="code-head"><span class="tag" id="code-level"></span><button id="code-hear" class="btn ghost-dark small"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Hear it</button></div>
+          <h2 class="h2" id="code-title"></h2>
+          <p id="code-prompt"></p>
+        </div>
+        <div class="card pad">
+          <label class="field" for="code-answer">Your approach</label>
+          <textarea id="code-answer" rows="6" placeholder="I would use… because… This takes O(…) time and O(…) space. Edge cases: …"></textarea>
+          <div class="row">
+            <button id="code-mic" class="btn mic-small" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span class="mic-label">Explain by voice</span></button>
+            <button id="code-go" class="btn primary">Check my approach</button>
+          </div>
+        </div>
+        <div id="code-out" class="card pad grade" hidden></div>
       </section>
 
       <!-- 4. INTERVIEW -->
@@ -371,6 +446,36 @@
         </div>
         <h2 class="h3 section-h">History</h2>
         <ol id="iv-history" class="history"></ol>
+      </section>
+
+      <!-- HR ROUND -->
+      <section id="view-hr" class="view" hidden>
+        <h1 class="title">The HR round, <mark>rehearsed</mark>.</h1>
+        <p class="lede">The same few questions come up in almost every drive. Pick one, let Saathi draft an answer from your
+          own profile, then say it in your own words and get feedback on what you said and how you said it.</p>
+        <fieldset class="seg hr-qs" id="hr-qs"><legend class="field">Question</legend></fieldset>
+        <div class="ink-panel question">
+          <div class="code-head"><span class="tag">HR</span><button id="hr-hear" class="btn ghost-dark small"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Hear it</button></div>
+          <p id="hr-q"></p>
+          <p class="hr-tip" id="hr-tip"></p>
+        </div>
+        <div class="cols">
+          <div class="card pad">
+            <h2 class="h3">A draft from your profile</h2>
+            <p class="hint">Built only from what you told Saathi. Read it, then make it yours.</p>
+            <div id="hr-draft" class="hr-draft" aria-live="polite"></div>
+            <div class="row"><button id="hr-draft-go" class="btn">Draft my answer</button><button id="hr-draft-hear" class="btn quiet" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Hear it</button></div>
+          </div>
+          <div class="card pad">
+            <label class="field" for="hr-answer">Your answer</label>
+            <textarea id="hr-answer" rows="6" placeholder="Say it in your own words…"></textarea>
+            <div class="row">
+              <button id="hr-mic" class="btn mic-small" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span class="mic-label">Answer by voice</span></button>
+              <button id="hr-go" class="btn primary">Get feedback</button>
+            </div>
+          </div>
+        </div>
+        <div id="hr-out" class="card pad grade" hidden></div>
       </section>
 
       <!-- 5. GD ROUND -->
@@ -446,7 +551,7 @@
               <ul id="gd-improve" class="bullets"></ul>
             </div>
           </div>
-          <div class="row"><button id="gd-again" class="btn primary">Another GD</button></div>
+          <div class="row"><button id="gd-again" class="btn primary">Another GD</button><button id="gd-share" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Share result</button></div>
         </div>
       </section>
 
@@ -481,6 +586,26 @@
       <section id="view-export" class="view" hidden>
         <h1 class="title">Take your proof <mark>everywhere</mark>.</h1>
         <p class="lede">Everything Saathi learned about you, packaged for the platforms recruiters already use.</p>
+
+        <div class="card pad outreach">
+          <h2 class="h3">Write to a recruiter or senior</h2>
+          <p class="hint">Say what you want in any language. Saathi writes a polite English message using only your real projects and skills.</p>
+          <div class="out-form">
+            <label class="lang">Message type <select id="out-kind"></select></label>
+            <label class="lang">Role or company <input id="out-target" maxlength="120" placeholder="e.g. ML intern at a Bhubaneswar startup"></label>
+          </div>
+          <label class="field" for="out-intent">What do you want to say?</label>
+          <textarea id="out-intent" rows="3" placeholder="e.g. मुझे उनकी AI team में internship चाहिए, मेरा crop price app दिखाना है"></textarea>
+          <div class="row">
+            <button id="out-mic" class="btn mic-small" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span class="mic-label">Say it</span></button>
+            <button id="out-go" class="btn primary">Write my message</button>
+          </div>
+          <div id="out-result" class="out-result" hidden>
+            <p id="out-subject" class="out-subject"></p>
+            <p id="out-message" class="out-message"></p>
+            <div class="row"><button id="out-copy" class="btn small"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy</button><span id="out-count" class="hint"></span></div>
+          </div>
+        </div>
         <div class="grid">
           <article class="card pad">
             <h2 class="h3">Livefolio · ResumeFit</h2>
@@ -510,6 +635,25 @@
             <button id="x-charter" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Download charter</button>
           </article>
         </div>
+        <div class="card pad cell">
+          <h2 class="h3">Your placement cell</h2>
+          <div class="cols">
+            <div>
+              <h3 class="h4">Students: join your class</h3>
+              <p class="hint">Share anonymous practice numbers with your college placement cell, so they can see which rounds the class needs help with.
+                They never see your name, answers or profile. Your class shows nothing until at least 3 students join.</p>
+              <div id="cell-join" class="row tight"><input id="cell-code" maxlength="24" placeholder="Class code, e.g. NITR-CSE-2027" aria-label="Class code" autocomplete="off" spellcheck="false"><button id="cell-go" class="btn primary">Join</button></div>
+              <p id="cell-status" class="hint"></p>
+            </div>
+            <div>
+              <h3 class="h4">Placement officers: see a class</h3>
+              <div class="row tight"><input id="cell-view-code" maxlength="24" placeholder="Class code" aria-label="Class code to view" autocomplete="off" spellcheck="false"><button id="cell-view" class="btn">Show class</button></div>
+              <div id="cell-report" class="cell-report" aria-live="polite"></div>
+            </div>
+          </div>
+          <p class="hint">For this demo, class numbers are kept in the server's memory and reset when it restarts.</p>
+        </div>
+
         <div class="ink-panel privacy">
           <div>
             <h2 class="h3">Your data stays with you</h2>

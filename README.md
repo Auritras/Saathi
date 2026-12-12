@@ -24,6 +24,17 @@ everything for the platforms recruiters already use. It installs on a phone's ho
  📤  Resume PDF → Livefolio / ResumeFit · proof-of-work → Fueler · Q&A dataset → Adaption
 ```
 
+## Practice rounds
+
+- **Mock placement day**: aptitude, coding, GD (optional), technical interview and HR back to back, then one report card.
+- **Aptitude test**: timed quant, logical and verbal questions from a hand-checked bank. Works offline (the bank ships in the app).
+- **Coding round, out loud**: explain an approach in any language; graded on method, complexity and edge cases, no code needed.
+- **HR round**: the classic questions, a draft built only from your profile, and feedback on what you said and how you said it.
+- **Speaking coach**: pace, filler words (English and Hindi) and length after every spoken answer.
+- **Daily question and streak**, **placement track planner** and **share cards** (a result image for WhatsApp).
+- **Recruiter messages**: say what you want in any language, get a polite English email, LinkedIn note or referral request.
+- **Placement cell view**: students opt in with a class code and share anonymous numbers only; a class shows nothing until 3 students join.
+
 ## Run it (about 30 seconds)
 
 Requirements: Node.js 20 or newer. **No `npm install`: the project has zero dependencies.**

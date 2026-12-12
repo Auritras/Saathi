@@ -14,6 +14,8 @@ import { matchTeam } from './lib/team.js';
 import { githubEvidence } from './lib/github.js';
 import { TOPICS, publicPersonas, gdTurn, gdScore } from './lib/gd.js';
 import { makeTest, gradeTest, dailyQuestion } from './lib/aptitude.js';
+import { gradeCoding, hrDraft, hrReview, writeOutreach } from './lib/practice.js';
+import { joinCell, leaveCell, cellReport } from './lib/cell.js';
 import { adaptionConfigured, adaptionRunAllowed, uploadInterviewDataset, runAdaptation, datasetStatus } from './lib/adaption.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -88,6 +90,14 @@ const routes = new Map([
   ['GET /api/gd/setup', { cost: 'cheap', handler: async () => ({ topics: TOPICS, personas: publicPersonas() }) }],
   ['POST /api/gd/turn', { cost: 'ai', handler: async (req) => gdTurn(await readJSON(req, 96_000)) }],
   ['POST /api/gd/score', { cost: 'ai', handler: async (req) => gdScore(await readJSON(req, 96_000)) }],
+  ['POST /api/coding/grade', { cost: 'ai', handler: async (req) => gradeCoding(await readJSON(req, 20_000)) }],
+  ['POST /api/hr/draft', { cost: 'ai', handler: async (req) => hrDraft(await readJSON(req, 40_000)) }],
+  ['POST /api/hr/review', { cost: 'ai', handler: async (req) => hrReview(await readJSON(req, 20_000)) }],
+  ['POST /api/outreach', { cost: 'ai', handler: async (req) => writeOutreach(await readJSON(req, 40_000)) }],
+  // Placement cell: anonymous numbers only, opt-in. Not AI, so 'cheap'.
+  ['POST /api/cell/join', { cost: 'cheap', handler: async (req) => joinCell(await readJSON(req, 4_000)) }],
+  ['POST /api/cell/leave', { cost: 'cheap', handler: async (req) => leaveCell(await readJSON(req, 1_000)) }],
+  ['GET /api/cell', { cost: 'cheap', handler: async (req, url) => cellReport(url.searchParams.get('code')) }],
   ['POST /api/team/match', { cost: 'ai', handler: async (req) => matchTeam(await readJSON(req)) }],
 ]);
 

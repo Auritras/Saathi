@@ -1,5 +1,7 @@
 import { startRecording } from './recorder.js';
 import { renderSkillGraph } from './graph.js';
+import { makeTest, gradeTest, dailyQuestion } from './aptitude-bank.js';
+import { CODING, HR, OUTREACH } from './practice-bank.js';
 import { speechStats, dayKey, streakOf, bestStreak, lastWeek, TRACKS, daysUntil } from './coach.js';
 
 // ---------------------------------------------------------------- helpers --
@@ -34,7 +36,7 @@ function countUp(node, to, fmt = String, ms = 900) {
   const dec = Number.isInteger(to) ? 0 : 1;
   const t0 = performance.now();
   const step = (t) => {
-    const k = Math.min(1, (t - t0) / ms);
+    const k = Math.min(1, Math.max(0, (t - t0) / ms)); // rAF time can trail t0 slightly
     const v = k === 1 ? to : Math.round(to * (1 - 2 ** (-10 * k)) * 10 ** dec) / 10 ** dec;
     node.textContent = fmt(v);
     if (k < 1) requestAnimationFrame(step);
@@ -64,8 +66,9 @@ const fresh = () => ({
   memberId: crypto.randomUUID(), calls: [], adaption: null,
   handsFree: false, gd: null, plan: {},
   daily: {}, track: null, apt: null,
+  coding: { id: '' }, hr: { id: 'about', drafts: {} }, mock: null, cell: null, cellMember: crypto.randomUUID(),
   // Progress over time: kept when an interview restarts.
-  progress: { scores: [], fits: [], skills: [], gds: [], apt: [] },
+  progress: { scores: [], fits: [], skills: [], gds: [], apt: [], coding: [], hr: [], mock: [] },
 });
 let state = (() => {
   try {
@@ -74,7 +77,7 @@ let state = (() => {
     return s;
   } catch { return fresh(); }
 })();
-const save = () => { localStorage.setItem(KEY, JSON.stringify(state)); renderNav(currentView); };
+const save = () => { localStorage.setItem(KEY, JSON.stringify(state)); renderNav(currentView); if (state.cell) syncCellSoon(); };
 let status = { voice: { stt: false, tts: false }, llm: [], sponsors: [] };
 
 async function api(path, body, label) {
@@ -121,6 +124,9 @@ function renderNav(view) {
     interview: state.interview.history.length > 0,
     gd: Boolean(state.gd?.score),
     aptitude: state.progress.apt.length > 0,
+    coding: state.progress.coding.length > 0,
+    hr: state.progress.hr.length > 0,
+    mock: state.progress.mock.length > 0,
     home: false,
     team: Boolean(state.team),
     export: false,
@@ -142,6 +148,7 @@ function show(view) {
     document.querySelectorAll('.view').forEach((s) => (s.hidden = s.id !== `view-${view}`));
     if (view === 'profile') renderProfile();
     if (view === 'home') renderHome();
+    if (view === 'mock') renderMock();
   };
   // Cross-fade between views where the browser supports it; plain swap elsewhere.
   if (document.startViewTransition && !reduced() && document.visibilityState === 'visible') document.startViewTransition(swap);
@@ -433,6 +440,8 @@ function renderProgress() {
     tile('Interview score (average of last 5)', avg5, 10, (v) => String(v), 'Answer', 'Answer a few interview questions to start your line.', 'interview'),
     tile('GD score', pr.gds.map((p) => ({ at: p.at, v: p.score })), 10, (v) => String(v), 'GD', 'Your first group discussion will show here.', 'gd'),
     tile('Aptitude test', pr.apt.map((p) => ({ at: p.at, v: p.score })), 100, (v) => `${v}%`, 'Test', 'Take a timed aptitude test to start your line.', 'aptitude'),
+    tile('Coding round', pr.coding.map((p) => ({ at: p.at, v: p.score })), 10, (v) => String(v), 'Problem', 'Explain a coding problem out loud to start your line.', 'coding'),
+    tile('HR round', pr.hr.map((p) => ({ at: p.at, v: p.score })), 10, (v) => String(v), 'Answer', 'Rehearse an HR question to start your line.', 'hr'),
     tile('Job fit', pr.fits.map((p) => ({ at: p.at, v: p.score })), 100, (v) => `${v}%`, 'Job check', 'Check your fit for a job to track it.', 'fit'),
     tile('Skills with evidence', pr.skills.map((p) => ({ at: p.at, v: p.count })), Math.max(10, ...pr.skills.map((p) => p.count)), (v) => String(v), 'Profile update', 'Rebuild your profile after you learn something new.', null),
   );
@@ -440,6 +449,9 @@ function renderProgress() {
     ...pr.scores.map((p) => [p.at, 'Interview answer', `${p.score}/10 at level ${p.difficulty}`]),
     ...pr.gds.map((p) => [p.at, 'Group discussion', `${p.score}/10`]),
     ...pr.apt.map((p) => [p.at, 'Aptitude test', `${p.score}%`]),
+    ...pr.coding.map((p) => [p.at, `Coding: ${p.title || ''}`, `${p.score}/10`]),
+    ...pr.hr.map((p) => [p.at, 'HR answer', `${p.score}/10`]),
+    ...pr.mock.map((p) => [p.at, 'Mock placement day', `${p.score}% overall`]),
     ...pr.fits.map((p) => [p.at, `Job fit${p.role ? `: ${p.role}` : ''}`, `${p.score}%`]),
     ...pr.skills.map((p) => [p.at, 'Profile', `${p.count} skills`]),
   ].sort((a, b) => b[0] - a[0]).slice(0, 60);
@@ -617,6 +629,7 @@ async function turn(answer) {
       state.progress.scores.push({ at, score: r.grade.score, difficulty: iv.difficulty });
       state.progress.scores = state.progress.scores.slice(-200);
       showGrade(r.grade, r.difficulty - iv.difficulty, coach);
+      mockInterview(r.grade.score);
     }
     iv.difficulty = r.difficulty;
     iv.current = r.question;
@@ -843,6 +856,7 @@ async function endGD(score) {
     state.progress.gds = state.progress.gds.slice(-100);
     save();
     renderGDResult(state.gd);
+    mockDone('gd', Math.round(r.overall * 10));
   } catch (e) {
     toast(e.message);
     $('#gd-result').hidden = true;
@@ -1064,7 +1078,8 @@ function nextStep() {
   if (!pr.apt.length) return ['Most drives open with an aptitude test. Try a timed one: 10 questions, 10 minutes.', 'Take the aptitude test', 'aptitude'];
   if (!state.interview.history.length) return ['Practise the interview. Questions come from your own projects.', 'Start an interview', 'interview'];
   if (!pr.gds.length) return ['Try a group discussion with three AI candidates. Speak first for initiative marks.', 'Start a GD', 'gd'];
-  return ['Keep your streak going with today’s question, then sharpen your weakest round.', 'Take another aptitude test', 'aptitude'];
+  if (!pr.mock.length) return ['You have tried the rounds one by one. Now run them back to back, like the real day.', 'Start a mock placement day', 'mock'];
+  return ['Keep your streak going with today’s question, then sharpen your weakest round.', 'Run another mock day', 'mock'];
 }
 
 function renderHome() {
@@ -1086,7 +1101,7 @@ function renderHome() {
 
 // ---- today's question
 async function loadDaily() {
-  try { daily = await api(`/api/daily?day=${dayKey()}`); } catch { daily = null; }
+  daily = dailyQuestion(dayKey()); // bundled bank: works offline
   renderDaily();
 }
 function renderDaily() {
@@ -1113,7 +1128,7 @@ function renderDaily() {
 async function answerDaily(q, choice) {
   document.querySelectorAll('#daily .opt').forEach((b) => (b.disabled = true));
   try {
-    const r = await api('/api/aptitude/grade', { answers: [{ id: q.id, choice }] });
+    const r = gradeTest({ answers: [{ id: q.id, choice }] });
     const x = r.results[0];
     state.daily[dayKey()] = { id: q.id, choice, answer: x.answer, correct: x.correct, explain: x.explain };
     save();
@@ -1129,7 +1144,7 @@ async function answerDaily(q, choice) {
 function practiceDays() {
   const days = { ...state.daily };
   const pr = state.progress;
-  for (const p of [...pr.scores, ...pr.gds, ...pr.apt]) days[dayKey(new Date(p.at))] = true;
+  for (const p of [...pr.scores, ...pr.gds, ...pr.apt, ...pr.coding, ...pr.hr]) days[dayKey(new Date(p.at))] = true;
   return days;
 }
 function renderStreak(pop = false) {
@@ -1148,6 +1163,7 @@ function renderStreak(pop = false) {
       h('span', { class: 'mark' }), h('small', {}, fmt.format(date)));
     return li;
   }));
+  $('#streak-share').hidden = !n;
   const best = bestStreak(days);
   $('#streak-best').textContent = !n ? 'Answer today’s question to start a streak.'
     : !days[today] ? 'Practise today to keep it going.'
@@ -1196,14 +1212,17 @@ function renderTrack() {
 function renderTools() {
   const pr = state.progress;
   const avg = (a) => (a.length ? Math.round((a.slice(-5).reduce((n, x) => n + x.score, 0) / Math.min(5, a.length)) * 10) / 10 : null);
+  const last10 = (a) => (a.length ? `Last: ${a.at(-1).score}/10` : 'Not tried yet');
   const tools = [
+    ['mock', 'Mock placement day', 'Every round back to back, then one report card. About 25 minutes.', pr.mock.length ? `Last: ${pr.mock.at(-1).score}% overall` : 'Not tried yet'],
+    ['coding', 'Coding round', 'Explain your approach out loud. No code needed.', last10(pr.coding)],
+    ['hr', 'HR round', 'The classic questions, drafted from your profile.', last10(pr.hr)],
     ['aptitude', 'Aptitude test', 'Quant, logical and verbal, against the clock.', pr.apt.length ? `Last: ${pr.apt.at(-1).score}%` : 'Not tried yet'],
     ['gd', 'Group discussion', 'Three AI candidates, scored like a GD panel.', pr.gds.length ? `Last: ${pr.gds.at(-1).score}/10` : 'Not tried yet'],
     ['interview', 'Interview', 'Adapts to your answers, in your language.', pr.scores.length ? `Recent average: ${avg(pr.scores)}/10` : 'Not tried yet'],
-    ['fit', 'Job fit', 'Your match for a real job description.', pr.fits.length ? `Last: ${pr.fits.at(-1).score}%` : 'Not tried yet'],
   ];
   $('#tools').replaceChildren(...tools.map(([to, name, desc, stat]) =>
-    h('li', {}, h('button', { class: 'tool', onclick: () => show(to) },
+    h('li', { class: to === 'mock' ? 'feature' : '' }, h('button', { class: 'tool', onclick: () => show(to) },
       h('b', {}, name), h('span', {}, desc), h('small', { class: stat === 'Not tried yet' ? '' : 'has' }, stat)))));
 }
 
@@ -1226,11 +1245,10 @@ function initAptitude() {
   });
   if (state.apt) renderAptResult(state.apt, false);
 }
-async function startApt() {
-  const section = document.querySelector('input[name=apt-sec]:checked').value;
-  const n = Number($('#apt-n').value);
-  let test;
-  try { test = await api(`/api/aptitude/test?section=${section}&n=${n}`); } catch (e) { return toast(e.message); }
+async function startApt(opts = {}) {
+  const section = opts.section || document.querySelector('input[name=apt-sec]:checked').value;
+  const n = opts.n || Number($('#apt-n').value);
+  const test = makeTest(section, n);
   const count = test.questions.length;
   apt = { on: true, section, qs: test.questions, i: 0, choice: new Array(count).fill(-1), ms: new Array(count).fill(0), shownAt: Date.now(), started: Date.now(), ends: Date.now() + count * 60_000 };
   $('#apt-setup').hidden = true;
@@ -1286,13 +1304,14 @@ async function finishApt(timeUp) {
   apt.ms[apt.i] += Date.now() - apt.shownAt;
   if (timeUp) toast('Time is up. Here is how you did.');
   try {
-    const r = await api('/api/aptitude/grade', { answers: apt.qs.map((q, i) => ({ id: q.id, choice: apt.choice[i], ms: apt.ms[i] })) });
+    const r = gradeTest({ answers: apt.qs.map((q, i) => ({ id: q.id, choice: apt.choice[i], ms: apt.ms[i] })) });
     const at = Date.now();
     state.apt = { at, section: apt.section, seconds: Math.round((at - apt.started) / 1000), result: r };
-    state.progress.apt.push({ at, score: r.percent });
+    state.progress.apt.push({ at, score: r.percent, sec: Object.fromEntries(Object.entries(r.bySection).map(([k, v]) => [k, Math.round((v.right / v.total) * 100)])) });
     state.progress.apt = state.progress.apt.slice(-100);
     save();
     renderAptResult(state.apt, true);
+    mockDone('aptitude', r.percent);
   } catch (e) {
     toast(e.message);
     apt.on = true; // let them try scoring again
@@ -1323,6 +1342,402 @@ function renderAptResult(a, animate) {
     h('p', { class: 'rv-q' }, x.q),
     h('p', { class: 'rv-a' }, x.correct ? `Your answer: ${x.options[x.answer]}` : [x.choice >= 0 ? `You chose ${x.options[x.choice]}. ` : '', h('b', {}, `Answer: ${x.options[x.answer]}`)]),
     h('p', { class: 'rv-why' }, x.explain))));
+}
+
+// ----------------------------------------------------------------- coding --
+const LEVEL = { easy: 'Easy', medium: 'Medium' };
+const codeProb = () => CODING.find((p) => p.id === state.coding.id) || CODING[0];
+function initCoding() {
+  $('#code-prob').replaceChildren(...CODING.map((p) => h('option', { value: p.id }, `${p.title} · ${LEVEL[p.level]}`)));
+  $('#code-prob').addEventListener('change', (e) => setProblem(e.target.value));
+  $('#code-rand').addEventListener('click', () => setProblem(randomOther(CODING, codeProb().id)));
+  $('#code-hear').addEventListener('click', () => speak(codeProb().prompt, 'en-IN'));
+  wireMic($('#code-mic'), $('#code-answer'), ivLang);
+  $('#code-go').addEventListener('click', (e) => busy(e.currentTarget, gradeCode));
+  setProblem(codeProb().id);
+}
+const randomOther = (list, id) => { const rest = list.filter((x) => x.id !== id); return rest[Math.floor(Math.random() * rest.length)].id; };
+function setProblem(id) {
+  state.coding.id = id;
+  save();
+  const p = codeProb();
+  $('#code-prob').value = p.id;
+  $('#code-level').textContent = LEVEL[p.level];
+  $('#code-title').textContent = p.title;
+  $('#code-prompt').textContent = p.prompt;
+  $('#code-answer').value = '';
+  $('#code-answer').voiceSecs = 0;
+  $('#code-out').hidden = true;
+}
+async function gradeCode() {
+  const p = codeProb();
+  const answer = $('#code-answer').value.trim();
+  if (answer.split(/\s+/).length < 5) return toast('Explain your approach in a few sentences first');
+  try {
+    const r = await api('/api/coding/grade', { id: p.id, answer, lang: ivLang() }, 'coding round');
+    state.progress.coding.push({ at: Date.now(), score: r.score, title: p.title });
+    state.progress.coding = state.progress.coding.slice(-100);
+    save();
+    const box = $('#code-out');
+    const strong = h('strong', {}, '0/10');
+    box.replaceChildren(...[
+      h('div', { class: 'grade-top' }, strong, h('span', {}, r.approachOk ? 'Efficient approach' : 'Approach needs work')),
+      h('p', {}, r.verdict),
+      h('p', { class: 'cx' }, h('b', {}, 'Complexity'), ` You said: ${r.theirComplexity || 'not stated'}. Best known: ${r.model_answer.time} time, ${r.model_answer.space} space.`),
+      r.strengths.length ? h('p', { class: 'ok' }, 'Strong: ', r.strengths.join(' · ')) : null,
+      r.improve.length ? h('ul', {}, r.improve.map((x) => h('li', {}, x))) : null,
+      h('details', { class: 'model' }, h('summary', {}, 'See the model approach'), h('p', {}, r.model_answer.approach), h('p', { class: 'hint' }, `Edge cases to mention: ${r.model_answer.edge.join(', ')}.`)),
+      coachBlock(speechStats(answer, $('#code-answer').voiceSecs || 0)),
+    ].filter(Boolean));
+    box.hidden = false;
+    box.classList.remove('arrive'); void box.offsetWidth; box.classList.add('arrive');
+    countUp(strong, r.score, (v) => `${v}/10`, 700);
+    box.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    mockDone('coding', r.score * 10);
+  } catch (e) { toast(e.message); }
+}
+
+// --------------------------------------------------------------------- hr --
+const hrQ = () => HR.find((x) => x.id === state.hr.id) || HR[0];
+function initHR() {
+  $('#hr-qs').append(...HR.map((q) => h('label', {}, h('input', { type: 'radio', name: 'hr-q', value: q.id, checked: q.id === hrQ().id }), h('span', {}, q.q))));
+  $('#hr-qs').addEventListener('change', (e) => setHR(e.target.value));
+  $('#hr-hear').addEventListener('click', () => speak(hrQ().q, 'en-IN'));
+  $('#hr-draft-hear').addEventListener('click', () => speak(state.hr.drafts[hrQ().id], ivLang()));
+  wireMic($('#hr-mic'), $('#hr-answer'), ivLang);
+  $('#hr-draft-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!state.profile) return toast('Build your profile first, so the draft is about you');
+    try {
+      const r = await api('/api/hr/draft', { id: hrQ().id, profile: fullProfile(), lang: ivLang() }, 'HR draft');
+      state.hr.drafts[hrQ().id] = r.answer;
+      save();
+      renderHRDraft(true);
+    } catch (err) { toast(err.message); }
+  }));
+  $('#hr-go').addEventListener('click', (e) => busy(e.currentTarget, reviewHR));
+  setHR(hrQ().id);
+}
+function setHR(id) {
+  state.hr.id = id;
+  save();
+  const q = hrQ();
+  document.querySelectorAll('#hr-qs input').forEach((i) => (i.checked = i.value === id));
+  $('#hr-q').textContent = q.q;
+  $('#hr-tip').textContent = q.tip;
+  $('#hr-answer').value = '';
+  $('#hr-answer').voiceSecs = 0;
+  $('#hr-out').hidden = true;
+  renderHRDraft(false);
+}
+function renderHRDraft(fresh) {
+  const d = state.hr.drafts[hrQ().id];
+  const box = $('#hr-draft');
+  box.replaceChildren(d ? h('p', { class: fresh ? 'arrive' : '' }, d) : h('p', { class: 'muted' }, 'No draft yet. Saathi writes about 45 seconds of speech from your profile.'));
+  $('#hr-draft-hear').hidden = !d;
+  $('#hr-draft-go').textContent = d ? 'Draft again' : 'Draft my answer';
+}
+async function reviewHR() {
+  const answer = $('#hr-answer').value.trim();
+  if (answer.split(/\s+/).length < 5) return toast('Give a fuller answer first');
+  try {
+    const r = await api('/api/hr/review', { id: hrQ().id, answer, lang: ivLang() }, 'HR feedback');
+    state.progress.hr.push({ at: Date.now(), score: r.score });
+    state.progress.hr = state.progress.hr.slice(-100);
+    save();
+    const box = $('#hr-out');
+    const strong = h('strong', {}, '0/10');
+    box.replaceChildren(...[
+      h('div', { class: 'grade-top' }, strong, h('span', {}, hrQ().q)),
+      h('p', {}, r.feedback),
+      r.strengths.length ? h('p', { class: 'ok' }, 'Strong: ', r.strengths.join(' · ')) : null,
+      r.improve.length ? h('ul', {}, r.improve.map((x) => h('li', {}, x))) : null,
+      coachBlock(speechStats(answer, $('#hr-answer').voiceSecs || 0)),
+    ].filter(Boolean));
+    box.hidden = false;
+    box.classList.remove('arrive'); void box.offsetWidth; box.classList.add('arrive');
+    countUp(strong, r.score, (v) => `${v}/10`, 700);
+    box.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    mockDone('hr', r.score * 10);
+  } catch (e) { toast(e.message); }
+}
+
+// --------------------------------------------------------------- outreach --
+function initOutreach() {
+  $('#out-kind').replaceChildren(...Object.entries(OUTREACH).map(([k, v]) => h('option', { value: k }, v.label)));
+  wireMic($('#out-mic'), $('#out-intent'), () => state.lang);
+  $('#out-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!state.profile) return toast('Build your profile first, so the message can mention your work');
+    try {
+      const r = await api('/api/outreach', { kind: $('#out-kind').value, target: $('#out-target').value, intent: $('#out-intent').value, profile: fullProfile() }, 'recruiter message');
+      $('#out-subject').textContent = r.subject ? `Subject: ${r.subject}` : '';
+      $('#out-subject').hidden = !r.subject;
+      $('#out-message').textContent = r.message;
+      $('#out-count').textContent = `${r.message.length} characters · ${r.message.split(/\s+/).length} words`;
+      const box = $('#out-result');
+      box.hidden = false;
+      box.classList.remove('arrive'); void box.offsetWidth; box.classList.add('arrive');
+    } catch (err) { toast(err.message); }
+  }));
+  $('#out-copy').addEventListener('click', async () => {
+    const subj = $('#out-subject').hidden ? '' : `${$('#out-subject').textContent}\n\n`;
+    try { await navigator.clipboard.writeText(subj + $('#out-message').textContent); toast('Copied. Read it once before you send it.'); }
+    catch { toast('Copy was blocked by the browser'); }
+  });
+}
+
+// ---------------------------------------------------------- placement cell --
+const ROUND_NAMES = { aptitude: 'Aptitude', coding: 'Coding', interview: 'Technical interview', hr: 'HR round', gd: 'Group discussion' };
+function cellStats() {
+  const pr = state.progress;
+  const recent = (a, k = 'score', mult = 1) => { const x = a.slice(-5); return x.length ? Math.round((x.reduce((n, p) => n + p[k], 0) / x.length) * mult) : null; };
+  const days = practiceDays();
+  const sections = {};
+  for (const k of ['quant', 'logical', 'verbal']) {
+    const xs = pr.apt.filter((p) => p.sec?.[k] != null).slice(-5).map((p) => p.sec[k]);
+    sections[k] = xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+  }
+  return {
+    rounds: { aptitude: recent(pr.apt), interview: recent(pr.scores, 'score', 10), gd: recent(pr.gds, 'score', 10), coding: recent(pr.coding, 'score', 10), hr: recent(pr.hr, 'score', 10) },
+    sections, streak: streakOf(days), active7: lastWeek().filter((k) => days[k]).length,
+  };
+}
+let cellTimer;
+function syncCellSoon() {
+  clearTimeout(cellTimer);
+  cellTimer = setTimeout(() => {
+    if (!state.cell || !navigator.onLine) return;
+    fetch('/api/cell/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: state.cell.code, member: state.cellMember, stats: cellStats() }) }).catch(() => {});
+  }, 4000);
+}
+function initCell() {
+  $('#cell-go').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try {
+      const r = await api('/api/cell/join', { code: $('#cell-code').value, member: state.cellMember, stats: cellStats() });
+      state.cell = { code: r.code };
+      save();
+      renderCell(r);
+    } catch (err) { toast(err.message); }
+  }));
+  $('#cell-view').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { renderCellReport(await api(`/api/cell?code=${encodeURIComponent($('#cell-view-code').value.trim())}`)); }
+    catch (err) { toast(err.message); }
+  }));
+  renderCell();
+}
+function renderCell(r) {
+  const c = state.cell;
+  $('#cell-join').hidden = Boolean(c);
+  if (!c) { $('#cell-status').replaceChildren(); return; }
+  $('#cell-status').replaceChildren(
+    h('b', {}, `Joined ${c.code}. `),
+    r ? `${r.students} student${r.students === 1 ? '' : 's'} so far${r.visible ? '. ' : '; the class report appears at 3. '}` : 'Your numbers update as you practise. ',
+    h('button', { class: 'btn quiet small', onclick: async () => {
+      await api('/api/cell/leave', { code: c.code, member: state.cellMember }).catch(() => {});
+      state.cell = null; save(); renderCell(); toast('You left the class. Your numbers were removed.');
+    } }, 'Leave'));
+}
+function renderCellReport(r) {
+  const box = $('#cell-report');
+  if (!r.ready) {
+    box.replaceChildren(h('p', { class: 'hint' }, `${r.code}: ${r.students} of ${r.minGroup} students have joined. The class report appears once ${r.minGroup} have, so no one can be singled out.`));
+    return;
+  }
+  const bar = (label, v) => {
+    const fill = h('i');
+    fill.style.setProperty('--w', `${v.avg ?? 0}%`);
+    return h('li', {}, h('span', {}, label, h('small', {}, ` ${v.tried} tried`)), h('span', { class: 'bar', role: 'img', 'aria-label': v.avg == null ? 'no data' : `${v.avg}%` }, fill), h('b', {}, v.avg == null ? '–' : `${v.avg}%`));
+  };
+  box.replaceChildren(
+    h('p', { class: 'cell-sum' }, h('b', {}, `${r.students} students`), ` · ${r.activeThisWeek} practised this week · median streak ${r.medianStreak} day${r.medianStreak === 1 ? '' : 's'}`),
+    h('ul', { class: 'bars' }, Object.entries(r.rounds).map(([k, v]) => bar(ROUND_NAMES[k], v))),
+    h('p', { class: 'hint' }, 'Aptitude sections'),
+    h('ul', { class: 'bars' }, Object.entries(r.sections).map(([k, v]) => bar(SECTION_NAMES[k], v))),
+    r.weakestRound ? h('p', { class: 'cell-callout' }, `Weakest round: ${ROUND_NAMES[r.weakestRound]}${r.weakestSection ? `. Weakest aptitude section: ${SECTION_NAMES[r.weakestSection]}` : ''}. A focused session on this would help the most.`)
+      : h('p', { class: 'hint' }, 'Rounds show a “weakest” once at least 3 students have tried them.'));
+}
+
+// ------------------------------------------------------------- share card --
+// A 1200×630 image (the size WhatsApp and LinkedIn preview well), drawn on a canvas.
+async function shareCard({ kicker, big, unit = '', lines = [], text }) {
+  try { await Promise.all(['800 100px "Bricolage Grotesque"', '600 30px "Public Sans"'].map((f) => document.fonts.load(f))); } catch { /* system fonts */ }
+  const W = 1200, H = 630;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#16181d'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#23262d';
+  for (let i = 22; i < W; i += 30) for (let j = 22; j < H; j += 30) { x.beginPath(); x.arc(i, j, 2, 0, Math.PI * 2); x.fill(); }
+  // the logo bars
+  x.fillStyle = '#f2b632';
+  [[0, 24], [1, 48], [2, 66], [3, 44], [4, 20]].forEach(([i, hgt]) => { x.beginPath(); x.roundRect(72 + i * 18, 92 - hgt / 2, 10, hgt, 5); x.fill(); });
+  x.fillStyle = '#fffdf6'; x.font = '800 46px "Bricolage Grotesque", sans-serif'; x.fillText('Saathi', 176, 108);
+  x.fillStyle = '#c9c6bb'; x.font = '600 34px "Public Sans", sans-serif'; x.fillText(kicker, 72, 222);
+  x.fillStyle = '#f2b632'; x.font = '800 190px "Bricolage Grotesque", sans-serif'; x.fillText(big, 64, 410);
+  const bw = x.measureText(big).width;
+  x.fillStyle = '#fffdf6'; x.font = '700 46px "Bricolage Grotesque", sans-serif'; x.fillText(unit, 64 + bw + 22, 410);
+  x.fillStyle = '#c9c6bb'; x.font = '500 30px "Public Sans", sans-serif';
+  lines.slice(0, 2).forEach((l, i) => x.fillText(l, 72, 478 + i * 42));
+  x.fillStyle = '#fffdf6'; x.font = '600 28px "Public Sans", sans-serif';
+  const url = location.host; x.fillText(url, W - 72 - x.measureText(url).width, H - 52);
+  x.fillStyle = '#f2b632'; x.fillRect(0, H - 14, W, 14);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+  const file = new File([blob], 'saathi-result.png', { type: 'image/png' });
+  const msg = `${text} Practise free on Saathi: ${location.origin}`;
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: msg }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = h('a', { href: URL.createObjectURL(blob), download: 'saathi-result.png' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  try { await navigator.clipboard.writeText(msg); toast('Image saved and a message copied. Share both on WhatsApp.'); } catch { toast('Image saved. Share it on WhatsApp.'); }
+}
+const firstOr = (fallback) => firstName() || fallback;
+function initShare() {
+  $('#apt-share').addEventListener('click', () => {
+    const r = state.apt?.result; if (!r) return;
+    shareCard({ kicker: `${firstOr('My')}${firstName() ? '’s' : ''} aptitude test`, big: `${r.right}/${r.total}`, unit: `${r.percent}%`,
+      lines: [Object.values(r.bySection).map((p) => `${p.label} ${p.right}/${p.total}`).join(' · ')], text: `I scored ${r.right}/${r.total} on a timed placement aptitude test.` });
+  });
+  $('#gd-share').addEventListener('click', () => {
+    const r = state.gd?.score; if (!r) return;
+    shareCard({ kicker: `${firstOr('My')}${firstName() ? '’s' : ''} group discussion`, big: String(r.overall), unit: 'out of 10',
+      lines: [state.gd.topic.slice(0, 70)], text: `I scored ${r.overall}/10 in a practice group discussion.` });
+  });
+  $('#streak-share').addEventListener('click', () => {
+    const n = streakOf(practiceDays());
+    shareCard({ kicker: `${firstOr('My')}${firstName() ? '’s' : ''} placement prep`, big: String(n), unit: n === 1 ? 'day streak' : 'day streak',
+      lines: ['Practising every day for campus placements.'], text: `${n} days of placement practice in a row.` });
+  });
+  $('#mock-share').addEventListener('click', () => {
+    const m = state.mock; if (!m?.done) return;
+    const done = Object.entries(m.results).filter(([, v]) => v.pct != null);
+    shareCard({ kicker: `${firstOr('My')}${firstName() ? '’s' : ''} mock placement day`, big: `${m.overall}%`, unit: 'overall',
+      lines: [done.map(([k, v]) => `${MOCK_ROUNDS[k].short} ${v.pct}%`).join(' · ')], text: `I finished a full mock placement day: ${m.overall}% overall.` });
+  });
+}
+
+// --------------------------------------------------------------- mock day --
+const MOCK_ROUNDS = {
+  aptitude: { label: 'Aptitude test', short: 'Aptitude', view: 'aptitude', what: '5 questions, 5 minutes' },
+  coding: { label: 'Coding round', short: 'Coding', view: 'coding', what: 'Explain one problem out loud' },
+  gd: { label: 'Group discussion', short: 'GD', view: 'gd', what: '3 minutes with three AI candidates' },
+  interview: { label: 'Technical interview', short: 'Interview', view: 'interview', what: '2 questions from your own projects' },
+  hr: { label: 'HR round', short: 'HR', view: 'hr', what: 'One classic HR question' },
+};
+const mockOrder = (withGD) => ['aptitude', 'coding', ...(withGD ? ['gd'] : []), 'interview', 'hr'];
+function initMock() {
+  $('#mock-gd').addEventListener('change', renderMock);
+  $('#mock-start').addEventListener('click', startMock);
+  $('#mock-again').addEventListener('click', () => { state.mock = null; save(); renderMock(); });
+  $('#mock-next').addEventListener('click', mockNext);
+  $('#mock-skip').addEventListener('click', () => {
+    const m = state.mock;
+    if (!m?.on) return;
+    m.results[m.order[m.i]] ||= { pct: null };
+    mockNext();
+  });
+  $('#mock-stop').addEventListener('click', () => {
+    if (!confirm('End the mock day now? Rounds you finished still go on your report card.')) return;
+    finishMock();
+  });
+  renderMockBar();
+}
+function renderMock() {
+  const m = state.mock;
+  const report = Boolean(m?.done);
+  $('#mock-intro').hidden = report;
+  $('#mock-report').hidden = !report;
+  if (!report) {
+    $('#mock-plan').replaceChildren(...mockOrder($('#mock-gd').checked).map((k, i) =>
+      h('li', {}, h('span', { class: 'step-n' }, String(i + 1)), h('div', {}, h('b', {}, MOCK_ROUNDS[k].label), h('p', {}, MOCK_ROUNDS[k].what)))));
+    $('#mock-start').firstChild.textContent = m?.on ? 'Back to your round ' : 'Start the mock day ';
+    return;
+  }
+  setScore($('#mock-score'), m.overall, m.overall, (v) => `${v}%`);
+  const scored = m.order.filter((k) => m.results[k]?.pct != null);
+  const weakest = [...scored].sort((a, b) => m.results[a].pct - m.results[b].pct)[0];
+  $('#mock-verdict').textContent = m.overall >= 70 ? 'Shortlist-ready for most campus drives.'
+    : m.overall >= 55 ? 'Close. Fix your weakest round and you are there.'
+    : 'Not yet. Practise your weakest round, then run another mock day.';
+  $('#mock-sub').textContent = `${scored.length} of ${m.order.length} rounds scored${weakest ? `. Weakest: ${MOCK_ROUNDS[weakest].label}.` : '.'}`;
+  $('#mock-parts').replaceChildren(...m.order.map((k) => {
+    const v = m.results[k]?.pct;
+    const fill = h('i');
+    fill.style.setProperty('--w', `${v ?? 0}%`);
+    return h('li', {}, h('span', {}, MOCK_ROUNDS[k].label), h('span', { class: 'bar', role: 'img', 'aria-label': v == null ? 'skipped' : `${v}%` }, fill), h('b', {}, v == null ? 'skip' : `${v}%`));
+  }));
+  $('#mock-note').textContent = 'The 70% and 55% marks are Saathi’s practice guide, not any company’s cut-off.';
+}
+function startMock() {
+  if (state.mock?.on) return enterRound();
+  if (!state.profile) { toast('Build your profile first: the interview and HR rounds use it'); return show('speak'); }
+  state.mock = { on: true, order: mockOrder($('#mock-gd').checked), i: 0, results: {}, iv: { n: 0, sum: 0 }, at: Date.now() };
+  save();
+  enterRound();
+}
+function enterRound() {
+  const m = state.mock;
+  const k = m.order[m.i];
+  renderMockBar();
+  show(MOCK_ROUNDS[k].view);
+  if (k === 'aptitude') { if (!apt.on) startApt({ section: 'mixed', n: 5 }); }
+  if (k === 'coding') setProblem(randomOther(CODING, codeProb().id));
+  if (k === 'hr') setHR(randomOther(HR, hrQ().id));
+  if (k === 'gd') { $('#gd-len').value = '180'; if (!gd.on) { $('#gd-result').hidden = true; $('#gd-setup').hidden = false; } toast('Press “Start the GD” when you are ready'); }
+  if (k === 'interview') { m.iv = { n: 0, sum: 0 }; save(); if (!state.interview.current) busy($('#iv-start'), () => turn()); }
+}
+function mockDone(round, pct) {
+  const m = state.mock;
+  if (!m?.on || m.order[m.i] !== round) return;
+  m.results[round] = { pct: Math.round(pct) };
+  save();
+  renderMockBar();
+  toast(m.i === m.order.length - 1 ? 'Last round done. See your report card.' : 'Round done. Next round when you are ready.');
+}
+function mockInterview(score) {
+  const m = state.mock;
+  if (!m?.on || m.order[m.i] !== 'interview') return;
+  m.iv.n++; m.iv.sum += score;
+  if (m.iv.n >= 2) mockDone('interview', (m.iv.sum / m.iv.n) * 10);
+  else { save(); renderMockBar(); }
+}
+function mockNext() {
+  const m = state.mock;
+  if (!m?.on) return;
+  if (m.order[m.i] === 'gd' && gd.on) endGD(false);
+  if (m.order[m.i] === 'interview') stopHandsFree();
+  m.i++;
+  if (m.i >= m.order.length) return finishMock();
+  save();
+  enterRound();
+}
+function finishMock() {
+  const m = state.mock;
+  if (!m) return;
+  m.on = false;
+  const xs = Object.values(m.results).map((v) => v.pct).filter((v) => v != null);
+  if (!xs.length) { state.mock = null; save(); renderMockBar(); toast('Mock day ended. No rounds were scored.'); return show('mock'); }
+  m.overall = Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
+  m.done = Date.now();
+  state.progress.mock.push({ at: m.done, score: m.overall });
+  save();
+  renderMockBar();
+  show('mock');
+}
+function renderMockBar() {
+  const m = state.mock;
+  const bar = $('#mock-bar');
+  bar.hidden = !m?.on;
+  if (!m?.on) return;
+  const k = m.order[m.i];
+  const done = m.results[k]?.pct != null;
+  const last = m.i === m.order.length - 1;
+  $('#mock-step').textContent = `Round ${m.i + 1} of ${m.order.length}: ${MOCK_ROUNDS[k].label}${k === 'interview' && !done ? ` (${m.iv.n} of 2 answered)` : ` · ${MOCK_ROUNDS[k].what}`}`;
+  $('#mock-dots').replaceChildren(...m.order.map((r, i) => h('li', { class: `${i < m.i || m.results[r]?.pct != null ? 'done' : ''}${i === m.i ? ' now' : ''}` })));
+  const next = $('#mock-next');
+  next.hidden = !done;
+  next.firstChild.textContent = last ? 'See my report ' : 'Next round ';
+  $('#mock-skip').hidden = done;
 }
 
 // ------------------------------------------------------------- chrome ------
@@ -1365,6 +1780,6 @@ async function init() {
   $('#voice-hint').textContent = status.voice.stt
     ? 'Voice by Gnani Prisma: Indian languages, auto-detected.'
     : SR ? 'Using your browser’s speech engine (add a Gnani key on the server for Indic voice).' : 'Type your intro below. Voice needs Chrome/Edge or a Gnani key.';
-  initSpeak(); initFit(); initAptitude(); initInterview(); initGD(); initTeam(); initExport(); initHome(); renderCalls(); renderNav(currentView);
+  initSpeak(); initFit(); initAptitude(); initCoding(); initInterview(); initHR(); initGD(); initTeam(); initExport(); initOutreach(); initCell(); initShare(); initMock(); initHome(); renderCalls(); renderNav(currentView);
 }
 init();
