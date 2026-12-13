@@ -1032,11 +1032,17 @@ function initExport() {
       toast(`Adaption is running, about ${r.minutes ?? a.estimate?.minutes ?? '?'} min`);
     } catch (e) { fail(e); }
   };
+  $('#x-adaption-consent').addEventListener('change', (e) => { $('#x-adaption').disabled = !e.currentTarget.checked; });
   $('#x-adaption').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!$('#x-adaption-consent').checked) return toast('Tick the box to agree before sending');
     const hist = state.interview.history;
     if (hist.length < 2) return toast('Answer at least two interview questions first');
     try {
-      const r = await api('/api/adaption/dataset', { history: hist });
+      // The server redacts emails, phones and IDs; it never sees the profile, so drop the name here.
+      const names = (fullProfile()?.name || '').split(/\s+/).filter((w) => w.length > 1)
+        .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      const strip = (t) => names.length ? String(t || '').replace(new RegExp(`(?<![\\w.+-])(${names.join('|')})\\b(?![\\w.+-]*@)`, 'gi'), '[NAME]') : t;
+      const r = await api('/api/adaption/dataset', { history: hist.map((t) => ({ ...t, a: strip(t.a) })) });
       state.adaption = { dataset_id: r.dataset_id, rows: r.rows, status: r.status, estimate: r.estimate, run: null, quality: null, percent: null };
       save(); renderAdaption();
       toast(r.error_message ? `Adaption could not read the file: ${r.error_message}` : 'Uploaded to Adaption');
@@ -1853,7 +1859,7 @@ function renderStatus() {
   pill.textContent = live ? `${live} AI service${live > 1 ? 's' : ''} live` : 'Offline demo mode';
   pill.classList.toggle('on', live > 0 && navigator.onLine);
   if (!navigator.onLine) pill.textContent = 'Offline: saved work only';
-  $('#x-adaption').hidden = !status.adaption;
+  $('#x-adaption').hidden = $('#x-adaption-consent-row').hidden = !status.adaption;
 }
 
 // Providers can go from live to failing (no credits, key refused); keep the panel honest.

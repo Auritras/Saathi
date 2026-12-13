@@ -635,10 +635,13 @@
           </article>
           <article class="card pad">
             <h2 class="h3">Adaption</h2>
-            <p>Your interview answers, with emails, phone numbers and ID numbers removed, become a training set in
-              <a href="https://adaptionlabs.ai/" target="_blank" rel="noopener noreferrer">Adaption</a> Adaptive Data, to train a coach on real student answers.</p>
+            <p>Only if you choose to: your interview answers become a training set in
+              <a href="https://adaptionlabs.ai/" target="_blank" rel="noopener noreferrer">Adaption</a> Adaptive Data, a third party, to train a coach on real student answers.
+              Saathi removes your name, emails, phone numbers and ID numbers first, but anything else you said in an answer is sent as you said it.</p>
+            <label class="check" id="x-adaption-consent-row" hidden><input type="checkbox" id="x-adaption-consent">
+              <span>I agree to send my interview answers to Adaption as training data.</span></label>
             <div class="x-btns">
-              <button id="x-adaption" class="btn primary" hidden><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Send to Adaption</button>
+              <button id="x-adaption" class="btn primary" hidden disabled><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Send to Adaption</button>
               <button id="x-dataset" class="btn"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Download JSONL</button>
             </div>
             <div id="x-adaption-out" class="x-out" aria-live="polite" hidden></div>
@@ -672,7 +675,7 @@
           <div>
             <h2 class="h3">Your data stays with you</h2>
             <p>Your profile lives in this browser only. Before any text goes to an AI provider, the server removes phone numbers, emails,
-              Aadhaar and PAN numbers.</p>
+              Aadhaar and PAN numbers. Nothing is shared as training data unless you tick the box on the Adaption card and press Send.</p>
           </div>
           <button id="x-forget" class="btn danger">Forget everything</button>
         </div>
